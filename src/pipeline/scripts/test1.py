@@ -218,8 +218,13 @@ def main():
 
     arm_cmd = CommandBool()
     arm_cmd.value = True
-    rate = rospy.Rate(2.0) #HZ
     last_request = rospy.Time.now()
+
+    pose = PoseStamped()
+    rate = rospy.Rate(20.0) #HZ
+    for i in range(20):
+        local_pub.publish(pose)
+        rate.sleep()
 
     MODE = "OFFBOARD"
 
