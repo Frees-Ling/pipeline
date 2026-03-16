@@ -226,7 +226,7 @@ def main():
         local_pub.publish(pose)
         rate.sleep()
 
-    MODE = "STABILIZED"
+    MODE = "ALTCTL"
 
     while not rospy.is_shutdown():
         if (rospy.Time.now() - last_request) > rospy.Duration(1.0):
