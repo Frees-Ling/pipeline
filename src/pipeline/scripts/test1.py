@@ -14,7 +14,7 @@ from geometry_msgs.msg import Vector3
 from geometry_msgs.msg import PoseStamped
 from geometry_msgs.msg import Quaternion
 
-from smach import State, StateMachine
+from smach import State as SmachState, StateMachine
 
 # 全局定义
 ALITITUDE_TAKEOFF = 2.0
@@ -32,9 +32,9 @@ current_state = "TAKEOFF"
 
 # 状态机
 DroneState = [ "TAKEOFF", "FORWARD", "LAND" ] #状态机包含状态
-class TakeOff(State):
+class TakeOff(SmachState):
     def __init__(self, altitude):
-        State.__init__(self, outcomes=['success'])
+        SmachState.__init__(self, outcomes=['success'])
         self.altitude = altitude
     
     def execute(self, userdata):
@@ -70,9 +70,9 @@ class TakeOff(State):
             
             rate.sleep()
     
-class Forward(State):
+class Forward(SmachState):
     def __init__(self, distance):
-        State.__init__(self, outcomes=['success'])
+        SmachState.__init__(self, outcomes=['success'])
         self.distance = distance
     
     def execute(self, userdata):
@@ -106,9 +106,9 @@ class Forward(State):
                 print("FORWARD OK. -> LAND")
                 return "success"
     
-class Land(State):
+class Land(SmachState):
     def __init__(self, set_mode_client):
-        State.__init__(self, outcomes=['success'])
+        SmachState.__init__(self, outcomes=['success'])
         self.set_mode_client = set_mode_client
 
     def execute(self, userdata):
