@@ -2,6 +2,7 @@
 import rospy
 import time
 import math
+import yaml
 import tf.transformations as tft
 
 from mavros_msgs.msg import State
@@ -16,9 +17,9 @@ from geometry_msgs.msg import Quaternion
 
 from smach import State as SmachState, StateMachine
 
-# 全局定义
-ALITITUDE_TAKEOFF = 2.0
-ALLOW_ERROR = 0.1
+# # 全局定义 见配置文档
+# ALITITUDE_TAKEOFF = 2.0
+# ALLOW_ERROR = 0.1
 
 # 全局变量
 msg = PoseStamped()
@@ -29,6 +30,54 @@ initial_pos_recorded = False
 flag_init_position = False
 local_pub = None
 current_state = "TAKEOFF"
+
+# 读取 YAML 配置文档
+with open("./config/config.yaml","r") as f:
+    params = yaml.safe_load(f)
+    
+ALITITUDE_TAKEOFF = params["takeoff_altitude"]
+ALLOW_ERROR = params["allow_error"]
+FORWARD_DISTANCE = params["forward_distance"]
+
+# 日志系统
+class LOG_system:
+    """
+    日志输出系统            
+
+    功能介绍                
+    1.PID输出日志              
+    2.模式切换日志              
+    """
+    def __init__(self):
+        LOG_system.__init__(self=None)
+        
+    def PID_log():
+        """
+        PID输出日志             
+        每次调参完成之后输出误差值和调整值              
+        """
+        rospy.loginfo("PID X error: %.3f, output: %.3f", pid_x.error_p, pid_x.compute(...))
+        rospy.loginfo("PID Y error: %.3f, output: %.3f", pid_y.error_p, pid_y.compute(...))
+        rospy.loginfo("PID Z error: %.3f, output: %.3f", pid_z.error_p, pid_z.compute(...))
+    
+    def change_mode_log(tick):
+        """
+        模式切换输出日志                        
+        记录当前状态，x/y/z，误差，tick值               
+
+        传参                
+        `tick`                  
+        """
+        target = PoseStamped()
+        rospy.loginfo("TAKEOFF tick: %d, current_pos: (%.2f, %.2f, %.2f), target: (%.2f, %.2f, %.2f)",
+                      tick,
+                      current_mav_info.pose.position.x,
+                      current_mav_info.pose.position.y,
+                      current_mav_info.pose.position.z,
+                      target.pose.position.x,
+                      target.pose.position.y,
+                      target.pose.position.z)
+
 
 # 状态机
 DroneState = [ "TAKEOFF", "FORWARD", "LAND" ] #状态机包含状态
@@ -46,10 +95,33 @@ class TakeOff(SmachState):
         global current_mav_info, init_position_take_off, local_pub
 
         while not rospy.is_shutdown():
+            # # set target position for takeoff(NO PID)
+            # target_pose.pose.position.x = init_position_take_off.pose.position.x
+            # target_pose.pose.position.y = init_position_take_off.pose.position.y
+            # target_pose.pose.position.z = init_position_take_off.pose.position.z + self.altitude
+            
             # set target position for takeoff
-            target_pose.pose.position.x = init_position_take_off.pose.position.x
-            target_pose.pose.position.y = init_position_take_off.pose.position.y
-            target_pose.pose.position.z = init_position_take_off.pose.position.z + self.altitude
+            delta_x = target_pose.pose.position.x = pid_x.compute(
+                target=init_position_take_off.pose.position.x,
+                current=current_mav_info.pose.position.x
+            )
+            delta_y = target_pose.pose.position.y = pid_y.compute(
+                target=init_position_take_off.pose.position.y,
+                current=current_mav_info.pose.position.y
+            )
+            delta_z = target_pose.pose.position.z = pid_z.compute(
+                target=init_position_take_off.pose.position.z + ALITITUDE_TAKEOFF,
+                current=current_mav_info.pose.position.z
+            )
+            
+            #LOG
+            LOG_system.PID_log()
+            
+            # 综合执行
+            target_pose.pose.position.x = init_position_take_off.pose.position.x + delta_x
+            target_pose.pose.position.y = init_position_take_off.pose.position.y + delta_y
+            target_pose.pose.position.z = init_position_take_off.pose.position.z + delta_z
+            
             local_pub.publish(target_pose)
 
             # check if current position is close enough to target position
@@ -60,16 +132,18 @@ class TakeOff(SmachState):
                 rospy.loginfo("TAKEOFF count: %d" % tick)
                 rospy.loginfo("无人机已达到起飞高度，进入 FORWARD 状态")
                 print("无人机已达到起飞高度，进入 FORWARD 状态")
+                LOG_system.change_mode_log(tick)
             else:
                 tick = 0
 
             if tick >= 20:
+                LOG_system.change_mode_log(tick)
                 rospy.loginfo("TAKEOFF stable. -> FORWARD")
                 print("TAKEOFF stable. -> FORWARD")
                 return "success"
             
             rate.sleep()
-    
+
 class Forward(SmachState):
     def __init__(self, distance):
         SmachState.__init__(self, outcomes=['success'])
@@ -84,10 +158,33 @@ class Forward(SmachState):
         global current_mav_info, init_position_take_off, local_pub
 
         while not rospy.is_shutdown():
-            # set target position for forward
-            target_pose.pose.position.x = init_position_take_off.pose.position.x + self.distance
-            target_pose.pose.position.y = init_position_take_off.pose.position.y
-            target_pose.pose.position.z = init_position_take_off.pose.position.z
+            # # set target position for forward(NO PID)
+            # target_pose.pose.position.x = init_position_take_off.pose.position.x + self.distance
+            # target_pose.pose.position.y = init_position_take_off.pose.position.y
+            # target_pose.pose.position.z = init_position_take_off.pose.position.z
+            
+            # set target position for takeoff
+            delta_x = target_pose.pose.position.x = pid_x.compute(
+                target=init_position_take_off.pose.position.x + FORWARD_DISTANCE,
+                current=current_mav_info.pose.position.x
+            )
+            delta_y = target_pose.pose.position.y = pid_y.compute(
+                target=init_position_take_off.pose.position.y,
+                current=current_mav_info.pose.position.y
+            )
+            delta_z = target_pose.pose.position.z = pid_z.compute(
+                target=init_position_take_off.pose.position.z,
+                current=current_mav_info.pose.position.z
+            )
+            
+            #LOG
+            LOG_system.PID_log()
+            
+            # 综合执行
+            target_pose.pose.position.x = init_position_take_off.pose.position.x + delta_x
+            target_pose.pose.position.y = init_position_take_off.pose.position.y + delta_y
+            target_pose.pose.position.z = init_position_take_off.pose.position.z + delta_z
+            
             local_pub.publish(target_pose)
 
             # check if current position is close enough to target position
@@ -98,10 +195,13 @@ class Forward(SmachState):
                 rospy.loginfo("FORWARD count: %d" % tick)
                 rospy.loginfo("无人机已达到前进目标位置，进入 LAND 状态")
                 print("无人机已达到前进目标位置，进入 LAND 状态")
+                LOG_system.change_mode_log(tick)
             else:
+                LOG_system.change_mode_log(tick)
                 tick = 0
 
             if tick >= 20:
+                LOG_system.change_mode_log(tick)
                 rospy.loginfo("FORWARD OK. -> LAND")
                 print("FORWARD OK. -> LAND")
                 return "success"
@@ -124,6 +224,92 @@ class Land(SmachState):
             rospy.logerr("Landing failed: %s" % e)
         return "success"
 
+#TODO
+class PID:
+    """
+    PID控制器类，包含比例、积分、微分三个部分的计算             
+    需要提供当前误差、上一次误差、积分和微分的计算                  
+    还需要提供`PID`参数`Kp`、`Ki`、`Kd`
+    """
+    def __init__(self, kp=0, ki=0, kd=0, output_limit=0, separate_interal=0):
+        """
+        参数参考：          
+        `error_p`: 当前误差           
+        `error_i`: 误差积分(累计误差)             
+        `error_d`: 误差微分(当前误差与上一次误差的差值)           
+
+        `Kp`: 比例增益(比例系数)              
+        `Ki`: 积分增益(积分系数)              
+        `Kd`: 微分增益(微分系数)              
+
+        `output_limit`: 输出限制，防止过大的控制输出              
+        `separate_interal`: 分离积分区间，当误差超过该值时，积分部分不再累积，防止积分过大导致系统不稳定              
+        """
+        self.kp = kp
+        self.ki = ki
+        self.kd = kd
+        self.output_limit = output_limit
+        self.separate_interal = separate_interal
+        
+        self.error_p = 0.0
+        self.error_i = 0.0
+        self.error_d = 0.0
+        self.error_last = 0.0
+        
+    def reset(self):
+        """重置PID控制器的状态，清除误差积累和上一次误差"""
+        self.error_p = 0.0
+        self.error_i = 0.0
+        self.error_d = 0.0
+        self.error_last = 0.0
+        
+    def set_kp(self, kp):
+        """设置比例增益"""
+        self.kp = kp
+        
+    def set_ki(self, ki):
+        """设置积分增益"""
+        self.ki = ki
+        
+    def set_kd(self, kd):
+        """设置微分增益"""
+        self.kd = kd
+        
+    def set_output_limit(self, output_limit):
+        """设置输出限制"""
+        self.output_limit = output_limit
+        
+    def set_separate_interal(self, separate_interal):
+        """设置分离积分区间"""
+        self.separate_interal = separate_interal
+        
+    def compute(self, target, current):
+        """计算PID控制输出"""
+        self.error_p = target - current
+        
+        # 积分分离
+        if abs(self.error_p) < self.separate_interal:
+            self.error_i += self.error_p
+        else:
+            self.error_i = 0.0
+            
+        # 微分计算
+        self.error_d = self.error_p - self.error_last
+        
+        output = self.kp * self.error_p + self.ki * self.error_i + self.kd * self.error_d
+        self.error_last = self.error_p
+        
+        # 输出限制
+        if self.output_limit != 0:
+            output = max(min(output, self.output_limit), -self.output_limit)
+            
+        return output
+
+# creat PID
+pid_x = PID(**params["pid"]["x"])
+pid_y = PID(**params["pid"]["y"])
+pid_z = PID(**params["pid"]["z"])
+
 def yaw_test(yaw_set):
     yaw_set = PositionTarget()
 
@@ -144,7 +330,7 @@ def yaw_test(yaw_set):
     yaw_set.velocity.x = 0.0
     yaw_set.velocity.y = 0.0
     yaw_set.velocity.z = 0.0
-    yaw_set.yaw_rate = 0.135
+    yaw_set.yaw_rate = params["yaw_rate"]
 
     yaw_set.header.stamp = rospy.Time.now()
     """
@@ -226,7 +412,7 @@ def main():
         local_pub.publish(pose)
         rate.sleep()
 
-    MODE = "ALTCTL"
+    MODE = params["mode"]
 
     while not rospy.is_shutdown():
         if (rospy.Time.now() - last_request) > rospy.Duration(1.0):
@@ -257,7 +443,7 @@ def main():
     sm = StateMachine(outcomes=['END'])
     with sm:
         StateMachine.add('TAKEOFF', TakeOff(ALITITUDE_TAKEOFF), transitions={'success':'FORWARD'})
-        StateMachine.add('FORWARD', Forward(2.0), transitions={'success':'LAND'})
+        StateMachine.add('FORWARD', Forward(FORWARD_DISTANCE), transitions={'success':'LAND'})
         StateMachine.add('LAND', Land(set_mode_client), transitions={'success':'END'})
 
     outcome = sm.execute()
