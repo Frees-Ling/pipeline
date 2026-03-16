@@ -1,4 +1,5 @@
 #! /usr/bin/env python3
+import ros
 import rospy
 import time
 import math
@@ -47,6 +48,7 @@ class LOG_system:
     功能介绍                
     1.PID输出日志              
     2.模式切换日志              
+    3.速度控制日志输出
     """
     def __init__(self):
         LOG_system.__init__(self=None)
@@ -77,14 +79,29 @@ class LOG_system:
                       target.pose.position.x,
                       target.pose.position.y,
                       target.pose.position.z)
+        
+    def PID_V_log(mode,vel_x,vel_y,vel_z):
+        """
+         __速度控制日志输出__                
+        传参            
+        mode vel-x vel-Y vel-Z                  
+        当前位置
+        """
+        rospy.loginfo(f"{mode} PID: vx=%.2f, vy=%.2f, vz=%.2f | pos=%.2f, %.2f, %.2f",
+                          vel_x, vel_y, vel_z,
+                          current_mav_info.pose.position.x,
+                          current_mav_info.pose.position.y,
+                          current_mav_info.pose.position.z)
 
 
 # 状态机
 DroneState = [ "TAKEOFF", "FORWARD", "LAND" ] #状态机包含状态
 class TakeOff(SmachState):
-    def __init__(self, altitude):
-        SmachState.__init__(self, outcomes=['success'])
+    def __init__(self, altitude, timeout=15, mode=None):
+        SmachState.__init__(self, outcomes=['success','fail'])
         self.altitude = altitude
+        self.timeout = timeout
+        self.mode = "TakeOff"
     
     def execute(self, userdata):
         rospy.loginfo("Executing state TAKEOFF")
@@ -114,8 +131,35 @@ class TakeOff(SmachState):
                 current=current_mav_info.pose.position.z
             )
             
+            # 速度控制
+            vel_x = pid_x.compute(target=init_position_take_off.pose.position.x,
+                                  current=current_mav_info.pose.position.x)
+            vel_y = pid_y.compute(target=init_position_take_off.pose.position.x,
+                                  current=current_mav_info.pose.position.y)
+            vel_z = pid_z.compute(target=init_position_take_off.pose.position.z + ALITITUDE_TAKEOFF,
+                                  current=current_mav_info.pose.position.z)
+            
+            # 发布速度
+            vel_msg = PositionTarget()
+            vel_msg.coordinate_frame = PositionTarget.FRAME_LOCAL_NED
+            vel_msg.type_mask = (
+                PositionTarget.IGNORE_PX |
+                PositionTarget.IGNORE_PY |
+                PositionTarget.IGNORE_PZ |
+                PositionTarget.IGNORE_AFX |
+                PositionTarget.IGNORE_AFY |
+                PositionTarget.IGNORE_AFZ |
+                PositionTarget.IGNORE_YAW 
+            )
+            vel_msg.velocity.x = vel_x
+            vel_msg.velocity.y = vel_y
+            vel_msg.velocity.z = vel_z
+            vel_msg.header.stamp = rospy.Time.now()
+            local_pub.publish(vel_msg)
+            
             #LOG
             LOG_system.PID_log()
+            LOG_system.PID_V_log(self.mode, vel_x, vel_y, vel_z)
             
             # 综合执行
             target_pose.pose.position.x = init_position_take_off.pose.position.x + delta_x
@@ -145,9 +189,10 @@ class TakeOff(SmachState):
             rate.sleep()
 
 class Forward(SmachState):
-    def __init__(self, distance):
+    def __init__(self, distance,mode=None):
         SmachState.__init__(self, outcomes=['success'])
         self.distance = distance
+        self.mode = "Forward"
     
     def execute(self, userdata):
         rospy.loginfo("Executing state FORWARD")
@@ -177,8 +222,35 @@ class Forward(SmachState):
                 current=current_mav_info.pose.position.z
             )
             
+            # 速度控制
+            vel_x = pid_x.compute(target=init_position_take_off.pose.position.x + FORWARD_DISTANCE,
+                                  current=current_mav_info.pose.position.x)
+            vel_y = pid_y.compute(target=init_position_take_off.pose.position.x,
+                                  current=current_mav_info.pose.position.y)
+            vel_z = pid_z.compute(target=init_position_take_off.pose.position.z,
+                                  current=current_mav_info.pose.position.z)
+            
+            # 发布速度
+            vel_msg = PositionTarget()
+            vel_msg.coordinate_frame = PositionTarget.FRAME_LOCAL_NED
+            vel_msg.type_mask = (
+                PositionTarget.IGNORE_PX |
+                PositionTarget.IGNORE_PY |
+                PositionTarget.IGNORE_PZ |
+                PositionTarget.IGNORE_AFX |
+                PositionTarget.IGNORE_AFY |
+                PositionTarget.IGNORE_AFZ |
+                PositionTarget.IGNORE_YAW 
+            )
+            vel_msg.velocity.x = vel_x
+            vel_msg.velocity.y = vel_y
+            vel_msg.velocity.z = vel_z
+            vel_msg.header.stamp = rospy.Time.now()
+            local_pub.publish(vel_msg)
+            
             #LOG
             LOG_system.PID_log()
+            LOG_system.PID_V_log(self.mode, vel_x, vel_y, vel_z)
             
             # 综合执行
             target_pose.pose.position.x = init_position_take_off.pose.position.x + delta_x
