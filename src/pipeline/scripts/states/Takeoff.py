@@ -16,7 +16,7 @@ class TakeOff(SmachState):
 )
     """
     def __init__(self, altitude, allow_error, mav_info, init_pose, pub):
-        SmachState.__init__(self, outcomes=['success'])
+        SmachState.__init__(self, outcomes=['success','fail'])
         
         self.altitude = altitude
         self.allow_error = allow_error
@@ -30,6 +30,7 @@ class TakeOff(SmachState):
         rate = rospy.Rate(20.0) #HZ
         tick = 0
         target_pose = PoseStamped()
+        timeout = rospy.Time.now() + rospy.Duration(10)
 
         while not rospy.is_shutdown():
             # set target position for takeoff
@@ -56,5 +57,9 @@ class TakeOff(SmachState):
                 rospy.loginfo("TAKEOFF stable. -> FORWARD")
                 print("TAKEOFF stable. -> FORWARD")
                 return "success"
+            
+            if rospy.Time.now() > timeout:
+                rospy.logerr("TAKEOFF 超时失败")
+                return "fail"
             
             rate.sleep()
