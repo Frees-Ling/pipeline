@@ -1,4 +1,7 @@
 #! /usr/bin/env python3
+import mavros
+import mavros_msgs
+import mavros_msgs.msg
 import rospy
 import time
 import math
@@ -32,97 +35,171 @@ current_state = "TAKEOFF"
 
 # 状态机
 DroneState = [ "TAKEOFF", "FORWARD", "LAND" ] #状态机包含状态
-class TakeOff(SmachState):
-    def __init__(self, altitude):
-        SmachState.__init__(self, outcomes=['success'])
-        self.altitude = altitude
-    
-    def execute(self, userdata):
-        rospy.loginfo("Executing state TAKEOFF")
-        print("TAKEOFF 起飞 ", self.altitude)
-        rate = rospy.Rate(20.0) #HZ
-        tick = 0
-        target_pose = PoseStamped()
-        global current_mav_info, init_position_take_off, local_pub
+class STATUE:
+    class TakeOff(SmachState):
+        def __init__(self, altitude):
+            SmachState.__init__(self, outcomes=['success'])
+            self.altitude = altitude
+        
+        def execute(self, userdata):
+            rospy.loginfo("Executing state TAKEOFF")
+            print("TAKEOFF 起飞 ", self.altitude)
+            rate = rospy.Rate(20.0) #HZ
+            tick = 0
+            target_pose = PoseStamped()
+            global current_mav_info, init_position_take_off, local_pub
 
-        while not rospy.is_shutdown():
-            # set target position for takeoff
-            target_pose.pose.position.x = init_position_take_off.pose.position.x
-            target_pose.pose.position.y = init_position_take_off.pose.position.y
-            target_pose.pose.position.z = init_position_take_off.pose.position.z + self.altitude
-            local_pub.publish(target_pose)
+            while not rospy.is_shutdown():
+                # set target position for takeoff
+                target_pose.pose.position.x = init_position_take_off.pose.position.x
+                target_pose.pose.position.y = init_position_take_off.pose.position.y
+                target_pose.pose.position.z = init_position_take_off.pose.position.z + self.altitude
+                local_pub.publish(target_pose)
 
-            # check if current position is close enough to target position
-            if (math.fabs(current_mav_info.pose.position.x - target_pose.pose.position.x) < ALLOW_ERROR and
-                math.fabs(current_mav_info.pose.position.y - target_pose.pose.position.y) < ALLOW_ERROR and
-                math.fabs(current_mav_info.pose.position.z - target_pose.pose.position.z) < ALLOW_ERROR):
-                tick += 1
-                rospy.loginfo("TAKEOFF count: %d" % tick)
-                rospy.loginfo("无人机已达到起飞高度，进入 FORWARD 状态")
-                print("无人机已达到起飞高度，进入 FORWARD 状态")
-            else:
-                tick = 0
+                # check if current position is close enough to target position
+                if (math.fabs(current_mav_info.pose.position.x - target_pose.pose.position.x) < ALLOW_ERROR and
+                    math.fabs(current_mav_info.pose.position.y - target_pose.pose.position.y) < ALLOW_ERROR and
+                    math.fabs(current_mav_info.pose.position.z - target_pose.pose.position.z) < ALLOW_ERROR):
+                    tick += 1
+                    rospy.loginfo("TAKEOFF count: %d" % tick)
+                    rospy.loginfo("无人机已达到起飞高度，进入 FORWARD 状态")
+                    print("无人机已达到起飞高度，进入 FORWARD 状态")
+                else:
+                    tick = 0
 
-            if tick >= 20:
-                rospy.loginfo("TAKEOFF stable. -> FORWARD")
-                print("TAKEOFF stable. -> FORWARD")
-                return "success"
-            
-            rate.sleep()
-    
-class Forward(SmachState):
-    def __init__(self, distance):
-        SmachState.__init__(self, outcomes=['success'])
-        self.distance = distance
-    
-    def execute(self, userdata):
-        rospy.loginfo("Executing state FORWARD")
-        print("FORWARD 前进 ", self.distance)
-        rate = rospy.Rate(20.0) #HZ
-        tick = 0
-        target_pose = PoseStamped()
-        global current_mav_info, init_position_take_off, local_pub
+                if tick >= 20:
+                    rospy.loginfo("TAKEOFF stable. -> FORWARD")
+                    print("TAKEOFF stable. -> FORWARD")
+                    return "success"
+                
+                rate.sleep()
+        
+    class Forward(SmachState):
+        def __init__(self, distance):
+            SmachState.__init__(self, outcomes=['success'])
+            self.distance = distance
+        
+        def execute(self, userdata):
+            rospy.loginfo("Executing state FORWARD")
+            print("FORWARD 前进 ", self.distance)
+            rate = rospy.Rate(20.0) #HZ
+            tick = 0
+            target_pose = PoseStamped()
+            global current_mav_info, init_position_take_off, local_pub
 
-        while not rospy.is_shutdown():
-            # set target position for forward
-            target_pose.pose.position.x = init_position_take_off.pose.position.x + self.distance
-            target_pose.pose.position.y = init_position_take_off.pose.position.y
-            target_pose.pose.position.z = init_position_take_off.pose.position.z
-            local_pub.publish(target_pose)
+            while not rospy.is_shutdown():
+                # set target position for forward
+                target_pose.pose.position.x = init_position_take_off.pose.position.x + self.distance
+                target_pose.pose.position.y = init_position_take_off.pose.position.y
+                target_pose.pose.position.z = init_position_take_off.pose.position.z + ALITITUDE_TAKEOFF
+                local_pub.publish(target_pose)
 
-            # check if current position is close enough to target position
-            if (math.fabs(current_mav_info.pose.position.x - target_pose.pose.position.x) < ALLOW_ERROR and
-                math.fabs(current_mav_info.pose.position.y - target_pose.pose.position.y) < ALLOW_ERROR and
-                math.fabs(current_mav_info.pose.position.z - target_pose.pose.position.z) < ALLOW_ERROR):
-                tick += 1
-                rospy.loginfo("FORWARD count: %d" % tick)
-                rospy.loginfo("无人机已达到前进目标位置，进入 LAND 状态")
-                print("无人机已达到前进目标位置，进入 LAND 状态")
-            else:
-                tick = 0
+                # check if current position is close enough to target position
+                if (math.fabs(current_mav_info.pose.position.x - target_pose.pose.position.x) < ALLOW_ERROR and
+                    math.fabs(current_mav_info.pose.position.y - target_pose.pose.position.y) < ALLOW_ERROR and
+                    math.fabs(current_mav_info.pose.position.z - target_pose.pose.position.z) < ALLOW_ERROR):
+                    tick += 1
+                    rospy.loginfo("FORWARD count: %d" % tick)
+                    rospy.loginfo("无人机已达到前进目标位置，进入 LAND 状态")
+                    print("无人机已达到前进目标位置，进入 LAND 状态")
+                else:
+                    tick = 0
 
-            if tick >= 20:
-                rospy.loginfo("FORWARD OK. -> LAND")
-                print("FORWARD OK. -> LAND")
-                return "success"
-    
-class Land(SmachState):
-    def __init__(self, set_mode_client):
-        SmachState.__init__(self, outcomes=['success'])
-        self.set_mode_client = set_mode_client
+                if tick >= 20:
+                    rospy.loginfo("FORWARD OK. -> LAND")
+                    print("FORWARD OK. -> LAND")
+                    return "success"
+                
+                rate.sleep()
+        
+    class Land(SmachState):
+        def __init__(self, set_mode_client):
+            SmachState.__init__(self, outcomes=['success'])
+            self.set_mode_client = set_mode_client
 
-    def execute(self, userdata):
-        rospy.loginfo("Executing state LAND")
-        print("LAND 降落")
-        try:
-            land_mode = SetMode()
-            land_mode.custom_mode = "AUTO.LAND"
-            land_response = self.set_mode_client(0, land_mode.custom_mode)
-            if land_response.mode_sent:
-                rospy.loginfo("Landing command sent.")
-        except rospy.ServiceException as e:
-            rospy.logerr("Landing failed: %s" % e)
-        return "success"
+        def execute(self, userdata):
+            rospy.loginfo("Executing state LAND")
+            print("LAND 降落")
+            try:
+                land_mode = SetMode()
+                land_mode.custom_mode = "AUTO.LAND"
+                land_response = self.set_mode_client(0, land_mode.custom_mode)
+                if land_response.mode_sent:
+                    rospy.loginfo("Landing command sent.")
+            except rospy.ServiceException as e:
+                rospy.logerr("Landing failed: %s" % e)
+            return "success"
+
+#TODO
+# 错误报告
+class Error_log:
+    """
+    **错误类型解析**                    
+    需要满足的起飞条件                              
+    1. 飞机初始化完成                
+    系统不可以处于 `INITIALISING` `CALIBRATING` `BOOT`   
+    否则会处于`Arming denied: system not ready`                            
+    2. IMU正常                          
+    否则报错`PreArm: Gyro not healthy`              
+    3. 油门最低（RC）模式               
+    否则`Arming denied: throttle too high`              
+    4. 电池健康                        
+    否则`Arming denied: battery low`              
+    5. EKF正常                  
+    否则`Arming denied: EKF not ready`              
+    6. 没有FailSafe             
+
+    **一些模式的要求**      
+    ### PX4手动模式                                    
+    MANUAL          
+    IMU正常  RC存在  油门最低                  
+    STABILIZED                  
+    IMU正常  姿态估计稳定               
+    ARCO        
+    IMU   角速度估计              
+    RATTITUDE           
+    小角度 → Stabilized                 
+    大角度 → Acro                       
+    ### PX4半自动模式（不要求GPS）           
+    ALTCTL                  
+    IMU  气压计  高度估计             
+    POSCTL                  
+    **必须要`local position estimate`**             
+    ### PX4自动模式                 
+    AUTO.MISSION                
+    任务存在   GPS定位     home position   EKF稳定               
+    AUTO.LOITER            
+    GPS定位   home position                        
+    AUTO.RTL             
+    home position  GPS              
+    AUTO.TAKEOFF            
+    GPS   home position                           
+    AUTO.LAND         
+    高度估计                                      
+    ### PX4外部控制模式 **OFFBOARD**             
+    必须要有Home Position                  
+    """
+    def __init__(self):
+        pass
+        
+    def error():
+        """
+        **Home Position Error**    
+        AUTO.MISSION            
+        AUTO.LOITER             
+        AUTO.RTL                
+        AUTO.TAKEOFF            
+        AUTO.LAND       
+                                
+        **OFFBOARD**         
+        """
+        rospy.loginfo("PX4 message: %s", msg.text)
+
+        if "home position" in msg.text:
+            rospy.logwarn("Home Position Missing")
+
+        if "FCU" in msg.text:
+            rospy.logwarn("飞控未连接")
 
 def yaw_test(yaw_set):
     yaw_set = PositionTarget()
@@ -156,7 +233,12 @@ def yaw_test(yaw_set):
     yaw_set.yaw              // 偏航角
     yaw_set.yaw_rate         // 偏航速度
     """
-    local_pub.publish(yaw_set)
+    yaw_pub = rospy.Publisher(
+    "/mavros/setpoint_raw/local",
+    PositionTarget,
+    queue_size=10
+    )
+    yaw_pub.publish(yaw_set)
 
 # 回调函数
 def state_cb(msg):
@@ -231,12 +313,14 @@ def main():
     while not rospy.is_shutdown():
         if (rospy.Time.now() - last_request) > rospy.Duration(1.0):
             set_mode_success = False
+            Error_log.error()
             try:
                 set_mode_response = set_mode_client(0, MODE)
                 if set_mode_response.mode_sent:
                     rospy.loginfo("切换到 %s 成功" % MODE)
                     set_mode_success = True
             except rospy.ServiceException as e:
+                Error_log.error()
                 rospy.logerr("模式切换失败: %s" % e)
 
             try:
@@ -245,6 +329,7 @@ def main():
                     rospy.loginfo("无人机解锁成功")
                     set_mode_success = set_mode_success and True
             except rospy.ServiceException as e:
+                Error_log.error()
                 rospy.logerr("解锁失败: %s" % e)
 
             if set_mode_success:
@@ -256,9 +341,9 @@ def main():
 
     sm = StateMachine(outcomes=['END'])
     with sm:
-        StateMachine.add('TAKEOFF', TakeOff(ALITITUDE_TAKEOFF), transitions={'success':'FORWARD'})
-        StateMachine.add('FORWARD', Forward(2.0), transitions={'success':'LAND'})
-        StateMachine.add('LAND', Land(set_mode_client), transitions={'success':'END'})
+        StateMachine.add('TAKEOFF', STATUE.TakeOff(ALITITUDE_TAKEOFF), transitions={'success':'FORWARD'})
+        StateMachine.add('FORWARD', STATUE.Forward(2.0), transitions={'success':'LAND'})
+        StateMachine.add('LAND', STATUE.Land(set_mode_client), transitions={'success':'END'})
 
     outcome = sm.execute()
     rospy.loginfo("状态机执行完成，结果: %s" % outcome)
