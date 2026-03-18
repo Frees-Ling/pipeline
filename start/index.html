@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TunnelHound · 无人机管道远程检测 · 横屏全屏仪表盘</title>
+    <!-- Font Awesome 6 (free) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: #0b1219;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 横屏布局 - 使用横向flex布局，让内容左右分布 */
+        .dashboard {
+            width: 100vw;
+            height: 100vh;
+            background: #0f1a24;
+            padding: 1.5vh 1.5vw;
+            display: flex;
+            flex-direction: row;
+            /* 横向布局 */
+            gap: 1.5vh 1.5vw;
+            overflow: hidden;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        }
+
+        /* 左侧主内容区 - 占70%宽度，纵向排列 */
+        .main-content {
+            flex: 7;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5vh;
+            overflow: hidden;
+            min-width: 0;
+            /* 防止flex溢出 */
+        }
+
+        /* 右侧面板 - 占30%宽度，用于运动控制和实时数据 */
+        .right-panel {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5vh;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        /* 头部 */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-shrink: 0;
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1vh 1.5vw;
+            border: 1px solid #253a49;
+        }
+
+        .logo-icon {
+            background: #1e2b3a;
+            width: 5vh;
+            height: 5vh;
+            min-width: 40px;
+            min-height: 40px;
+            border-radius: 1.5vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #3bc796;
+            font-size: 2.8vh;
+            box-shadow: 0 8px 18px -6px #00000055;
+        }
+
+        .header h1 {
+            color: white;
+            font-weight: 600;
+            font-size: 3.2vh;
+            letter-spacing: -0.5px;
+            white-space: nowrap;
+        }
+
+        .header h1 span {
+            color: #a0bbd0;
+            font-weight: 400;
+            font-size: 1.8vh;
+            margin-left: 1vw;
+            background: #1f2e3c;
+            padding: 0.3vh 1vw;
+            border-radius: 3vh;
+            vertical-align: middle;
+        }
+
+        /* 网格容器 - 两列布局用于气体检测和环境 */
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5vh;
+            flex-shrink: 0;
+        }
+
+        /* 通用卡片 */
+        .card {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
+            backdrop-filter: blur(2px);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .card-title {
+            color: #86a0b5;
+            text-transform: uppercase;
+            font-size: 1.6vh;
+            letter-spacing: 1px;
+            font-weight: 600;
+            margin-bottom: 1.2vh;
+            display: flex;
+            align-items: center;
+            gap: 0.4vw;
+        }
+
+        .card-title i {
+            font-size: 2vh;
+            color: #3bc796;
+        }
+
+        /* 气体检测网格 */
+        .gas-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1vh;
+        }
+
+        .gas-item {
+            border-left: 0.3vh solid #2b4a5f;
+            padding-left: 0.8vw;
+        }
+
+        .gas-name {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: #bfd5e6;
+            font-weight: 500;
+            font-size: 1.8vh;
+        }
+
+        .gas-name small {
+            color: #6f8da3;
+            font-size: 1.3vh;
+            font-weight: 400;
+        }
+
+        .gas-value {
+            font-size: 3.8vh;
+            font-weight: 600;
+            color: white;
+            line-height: 1.2;
+            margin-top: 2px;
+        }
+
+        .gas-unit {
+            font-size: 1.5vh;
+            color: #86a0b5;
+            margin-left: 4px;
+        }
+
+        .gas-range {
+            font-size: 1.3vh;
+            color: #5b7991;
+            margin-top: 2px;
+        }
+
+        /* 环境本体 */
+        .env-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8vh 1.2vw;
+            margin-top: 0.3vh;
+        }
+
+        .env-item {
+            min-width: 8vw;
+        }
+
+        .env-label {
+            color: #8da9c2;
+            font-size: 1.5vh;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 2px;
+        }
+
+        .env-label i {
+            color: #3bc796;
+            width: 1.8vh;
+        }
+
+        .env-number {
+            color: white;
+            font-size: 3.4vh;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+        }
+
+        .env-unit {
+            color: #86a0b5;
+            font-size: 1.5vh;
+            margin-left: 4px;
+        }
+
+        /* 摄像头区域 - 横屏下占据更多空间 */
+        .camera-card {
+            flex: 1;
+            /* 占据剩余空间 */
+            min-height: 0;
+            padding: 0.8vh 0.8vw;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .camera-content {
+            display: flex;
+            gap: 1vw;
+            align-items: center;
+            height: 100%;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .camera-feed {
+            flex: 2;
+            background: #0b151e;
+            border-radius: 1.8vh;
+            aspect-ratio: 16/9;
+            background-image: linear-gradient(145deg, #1d3140 0%, #0c1a24 90%);
+            border: 2px solid #2c4456;
+            box-shadow: inset 0 0 3vh #00000060;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        .feed-label {
+            position: absolute;
+            top: 1vh;
+            left: 1vw;
+            color: white;
+            background: #07131ccc;
+            backdrop-filter: blur(4px);
+            padding: 0.2vh 1vw;
+            border-radius: 3vh;
+            font-size: 1.4vh;
+            border: 1px solid #3d657b;
+            z-index: 10;
+        }
+
+        .feed-footer {
+            position: absolute;
+            bottom: 1vh;
+            right: 1.2vw;
+            background: #1b3343dd;
+            color: white;
+            padding: 0.2vh 1.2vw;
+            border-radius: 4vh;
+            font-size: 1.5vh;
+            border: 1px solid #4081a0;
+            z-index: 10;
+        }
+
+        /* 视频流样式 */
+        .video-stream {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .detection-point {
+            flex: 1;
+            background: #1c2d3b;
+            border-radius: 1.8vh;
+            padding: 1.2vh 1vw;
+            text-align: center;
+            border: 1px solid #3c5567;
+            box-shadow: 0 1vh 2vh -1vh black;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 100%;
+        }
+
+        .detection-point h3 {
+            color: #c4d9ec;
+            font-weight: 500;
+            font-size: 2vh;
+            margin-bottom: 0.8vh;
+        }
+
+        .detection-point .placeholder {
+            background: #0f202d;
+            border-radius: 2vh;
+            padding: 1.2vh 0.2vw;
+            color: #3f657b;
+            font-size: 1.8vh;
+            border: 1px dashed #3f657b;
+        }
+
+        .detection-point i {
+            font-size: 3vh;
+            color: #3f7a97;
+            margin-bottom: 0.3vh;
+        }
+
+        /* 右侧面板内的卡片 */
+        .right-card {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 0;
+        }
+
+        /* 运动控制卡片 - 双按钮布局 */
+        .speed-panel {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #0f202b;
+            border-radius: 4vh;
+            padding: 0.8vh 1.6vw;
+            margin: 0.6vh 0 1vh;
+            border: 1px solid #31566b;
+        }
+
+        .speed-panel span {
+            color: white;
+            font-size: 3.6vh;
+            font-weight: 600;
+        }
+
+        .speed-panel .unit {
+            color: #789bb3;
+            font-size: 1.6vh;
+        }
+
+        /* 按钮容器 - 双按钮并排 */
+        .button-row {
+            display: flex;
+            gap: 1vw;
+            margin: 0.5vh 0;
+        }
+
+        .action-btn {
+            flex: 1;
+            border: none;
+            color: white;
+            font-weight: 700;
+            font-size: 2.4vh;
+            padding: 1vh 0;
+            border-radius: 4vh;
+            letter-spacing: 1px;
+            transition: 0.07s;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 0.6vh 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .takeoff-btn {
+            background: #2a7a3e;
+            border: 1px solid #4caf7a;
+            box-shadow: 0 0.6vh 0 #1a4a2a;
+        }
+
+        .takeoff-btn:active {
+            transform: translateY(0.4vh);
+            box-shadow: 0 0.2vh 0 #1a4a2a;
+        }
+
+        .estop-btn {
+            background: #a1312a;
+            border: 1px solid #d55;
+            box-shadow: 0 0.6vh 0 #4f1c18;
+        }
+
+        .estop-btn:active {
+            transform: translateY(0.4vh);
+            box-shadow: 0 0.2vh 0 #4f1c18;
+        }
+
+        /* 实时数据卡片内布局 */
+        .realtime-gas-row {
+            display: flex;
+            gap: 1.2vw;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-around;
+        }
+
+        .realtime-gas-item {
+            text-align: center;
+        }
+
+        .realtime-gas-item .gas {
+            color: #bfd5e6;
+            font-size: 1.8vh;
+            display: block;
+        }
+
+        .realtime-gas-item .value {
+            color: white;
+            font-size: 3.2vh;
+            font-weight: 600;
+        }
+
+        .realtime-gas-item .unit {
+            color: #86a0b5;
+            font-size: 1.4vh;
+        }
+
+        .temp-badge {
+            color: white;
+            background: #1f3f4f;
+            padding: 0.3vh 1.2vw;
+            border-radius: 3vh;
+            font-size: 1.7vh;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3vw;
+        }
+
+        .air-quality-badge {
+            background: #1b3a2b;
+            padding: 0.3vh 1.5vw;
+            border-radius: 3vh;
+            color: #b3f0cf;
+            font-weight: 600;
+            font-size: 1.8vh;
+            border: 1px solid #44b47b;
+            white-space: nowrap;
+        }
+
+        hr {
+            border: 0.5px solid #253f50;
+            margin: 0.8vh 0;
+        }
+
+        /* 底部状态条 - 横屏下放在右侧面板底部 */
+        .status-bar {
+            background: #0e1e2a;
+            border-radius: 3vh;
+            padding: 0.8vh 1.2vw;
+            border: 1px solid #2c485b;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 0.5vw;
+            margin-top: auto;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: baseline;
+            gap: 0.3vw;
+            color: #89b9d6;
+            font-size: 1.6vh;
+        }
+
+        .status-item .label {
+            color: #b2d3ee;
+        }
+
+        .status-item .value {
+            color: white;
+            font-size: 2.2vh;
+            font-weight: 600;
+        }
+
+        .small-note {
+            color: #466477;
+            font-size: 1.4vh;
+            display: flex;
+            justify-content: flex-end;
+            gap: 1vw;
+            margin-top: 0.5vh;
+        }
+
+        .small-note i {
+            color: #3bc796;
+        }
+
+        /* 确保所有内容不溢出 */
+        .flex-shrink-0 {
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="dashboard">
+        <!-- 左侧主内容区 -->
+        <div class="main-content">
+            <!-- 头部 -->
+            <div class="header">
+                <div class="logo-icon"><i class="fas fa-robot"></i></div>
+                <h1>TunnelHound · 无人机管道远程管控 <span>管道巡检 v2.4</span></h1>
+            </div>
+
+            <!-- 第一行：气体检测 + 环境本体 -->
+            <div class="grid-2col">
+                <!-- 气体检测卡片 -->
+                <div class="card">
+                    <div class="card-title"><i class="fas fa-wind"></i> 气体检测(PPM / %LEL)</div>
+                    <div class="gas-grid">
+                        <div class="gas-item">
+                            <div class="gas-name">CO <small>一氧化碳</small></div>
+                            <div class="gas-value">23 <span class="gas-unit">ppm</span></div>
+                            <div class="gas-range">0-1000 ppm</div>
+                        </div>
+                        <div class="gas-item">
+                            <div class="gas-name">H₂S <small>硫化氢</small></div>
+                            <div class="gas-value">5.2 <span class="gas-unit">ppm</span></div>
+                            <div class="gas-range">0-100 ppm</div>
+                        </div>
+                        <div class="gas-item">
+                            <div class="gas-name">CH₄ <small>甲烷</small></div>
+                            <div class="gas-value">0.8 <span class="gas-unit">%LEL</span></div>
+                            <div class="gas-range">0-5% LEL</div>
+                        </div>
+                        <div class="gas-item">
+                            <div class="gas-name">O₂ <small>氧气</small></div>
+                            <div class="gas-value">19.6 <span class="gas-unit">%</span></div>
+                            <div class="gas-range">0-25%</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 环境 & 本体卡片 -->
+                <div class="card">
+                    <div class="card-title"><i class="fas fa-microchip"></i> 环境 & 本体</div>
+                    <div class="env-row">
+                        <div class="env-item">
+                            <div class="env-label"><i class="fas fa-thermometer-half"></i> 环境温度</div>
+                            <span class="env-number">16.2<span class="env-unit">℃</span></span>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-label"><i class="fas fa-tint"></i> 湿度</div>
+                            <span class="env-number">68<span class="env-unit">%</span></span>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-label"><i class="fas fa-temperature-high"></i> 本体温度</div>
+                            <span class="env-number">38.2<span class="env-unit">℃</span></span>
+                        </div>
+                        <div class="env-item">
+                            <div class="env-label"><i class="fas fa-angle-double-right"></i> 倾角</div>
+                            <span class="env-number">2.1<span class="env-unit">°</span></span>
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.6vh; color:#3d6c88; font-size: 1.6vh;">
+                        <i class="fas fa-battery-three-quarters"></i> 本体电量 87% · 链路稳定
+                    </div>
+                </div>
+            </div>
+
+            <!-- 摄像头 + 检测点 (占据剩余空间) - 嵌入实时视频流 -->
+            <div class="card camera-card">
+                <div
+                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5vh; padding-right: 0.5vw;">
+                    <div class="card-title" style="margin-bottom: 0;"><i class="fas fa-camera"></i> 主摄像头 · 隧道内壁</div>
+                    <span style="color: #6b9cba; font-size: 1.5vh;"><i class="fas fa-sync-alt"></i> 实时</span>
+                </div>
+                <div class="camera-content">
+                    <div class="camera-feed">
+                        <!-- 实时视频流嵌入在这里 -->
+                        <img class="video-stream" src="http://192.168.2.130:5050/" alt="实时视频流"
+                            onerror="this.style.display='none'; this.parentElement.innerHTML += '<i class=\'fas fa-mountain feed-icon\'></i>'">
+                        <div class="feed-label"><i class="fas fa-circle" style="color:#f34; font-size: 0.8vh;"></i> 录制中
+                        </div>
+                        <div class="feed-footer">内壁 · 裂隙扫描</div>
+                    </div>
+                    <div class="detection-point">
+                        <i class="fas fa-map-pin"></i>
+                        <h3>检测点</h3>
+                        <div class="placeholder">
+                            <i class="fas fa-robot" style="font-size: 2.5vh;"></i><br>
+                            点阵 P12
+                        </div>
+                        <div style="margin-top: 0.4vh; color:#5b8aa8; font-size: 1.5vh;">锚段 7B</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧面板 -->
+        <div class="right-panel">
+            <!-- 运动控制卡片 - 双按钮布局 -->
+            <div class="right-card">
+                <div class="card-title"><i class="fas fa-gamepad"></i> 运动控制</div>
+                <div class="speed-panel">
+                    <span>0.4 <span class="unit">m/s</span></span>
+                    <i class="fas fa-chevron-circle-right" style="color:#3bc796; font-size: 3vh;"></i>
+                </div>
+
+                <!-- 双按钮容器 -->
+                <div class="button-row">
+                    <button class="action-btn takeoff-btn" id="takeoffBtn">
+                        <i class="fas fa-rocket"></i> 一键起飞
+                    </button>
+                    <button class="action-btn estop-btn" id="emergencyStopBtn">
+                        <i class="fas fa-stop-circle"></i> 紧急停止
+                    </button>
+                </div>
+
+                <div style="margin-top: 0.5vh; color:#4c748b; font-size: 1.6vh; text-align: center;">
+                    <i class="fas fa-road"></i> 里程 128m · 姿态稳定
+                </div>
+            </div>
+
+            <!-- 实时有毒气体 / 温度卡片 -->
+            <div class="right-card">
+                <div class="card-title"><i class="fas fa-flask"></i> 实时有毒气体 / 温度</div>
+                <div class="realtime-gas-row">
+                    <div class="realtime-gas-item">
+                        <span class="gas">CO</span>
+                        <div class="value">23 <span class="unit">ppm</span></div>
+                    </div>
+                    <div class="realtime-gas-item">
+                        <span class="gas">H₂S</span>
+                        <div class="value">5.2 <span class="unit">ppm</span></div>
+                    </div>
+                    <div class="realtime-gas-item">
+                        <span class="gas">CH₄</span>
+                        <div class="value">0.8 <span class="unit">%LEL</span></div>
+                    </div>
+                </div>
+                <hr>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+                    <span class="temp-badge">
+                        <i class="fas fa-temperature-low" style="color: #7bc5e6;"></i> 本体 38.2℃
+                    </span>
+                    <span class="air-quality-badge"><i class="fas fa-check-circle"></i> 空气质量 良好</span>
+                </div>
+            </div>
+
+            <!-- 底部状态条 (整合所有实时读数) -->
+            <div class="status-bar">
+                <div class="status-item">
+                    <span class="label">CO</span>
+                    <span class="value">23</span>
+                    <span>ppm</span>
+                </div>
+                <div class="status-item">
+                    <span class="label">H₂S</span>
+                    <span class="value">5.2</span>
+                    <span>ppm</span>
+                </div>
+                <div class="status-item">
+                    <span class="label">CH₄</span>
+                    <span class="value">0.8</span>
+                    <span>%LEL</span>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-temperature-low"></i>
+                    <span class="value">16.2</span>
+                    <span>℃</span>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-tint"></i>
+                    <span class="value">68</span>
+                    <span>%</span>
+                </div>
+            </div>
+
+            <!-- 脚注信息 -->
+            <div class="small-note">
+                <span><i class="far fa-clock"></i> 2025-02-18 15:43:22</span>
+                <span><i class="fas fa-chart-line"></i> K3+212 · 倾角 2.1°</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            // 获取按钮元素
+            const takeoffBtn = document.getElementById('takeoffBtn');
+            const emergencyStopBtn = document.getElementById('emergencyStopBtn');
+
+            // 一键起飞/暂停按钮状态
+            let isFlying = false;
+
+            // 为一键起飞按钮添加点击事件
+            if (takeoffBtn) {
+                takeoffBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+
+                    if (!isFlying) {
+                        // 当前是起飞状态，切换到暂停
+                        this.innerHTML = '<i class="fas fa-pause-circle"></i> 一键暂停';
+                        this.style.background = '#b87c2e'; // 暂停状态颜色（橙褐色）
+                        this.style.borderColor = '#e6a345';
+                        this.style.boxShadow = '0 0.6vh 0 #7a521e';
+                        alert('🚁 起飞命令已执行 (模拟)');
+                        isFlying = true;
+                    } else {
+                        // 当前是暂停状态，切换回起飞
+                        this.innerHTML = '<i class="fas fa-rocket"></i> 一键起飞';
+                        this.style.background = '#2a7a3e';
+                        this.style.borderColor = '#4caf7a';
+                        this.style.boxShadow = '0 0.6vh 0 #1a4a2a';
+                        alert('⏸️ 暂停命令已执行 (模拟)');
+                        isFlying = false;
+                    }
+                });
+            }
+
+            // 为紧急停止按钮添加点击事件
+            if (emergencyStopBtn) {
+                emergencyStopBtn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    alert('⚠️ 紧急停止信号已发送 (模拟)');
+
+                    // 如果当前是一键暂停状态，也需要重置起飞按钮
+                    if (isFlying && takeoffBtn) {
+                        takeoffBtn.innerHTML = '<i class="fas fa-rocket"></i> 一键起飞';
+                        takeoffBtn.style.background = '#2a7a3e';
+                        takeoffBtn.style.borderColor = '#4caf7a';
+                        takeoffBtn.style.boxShadow = '0 0.6vh 0 #1a4a2a';
+                        isFlying = false;
+                    }
+                });
+            }
+
+            // 视频流错误处理 - 如果视频流无法加载，显示备用的图标
+            const videoStream = document.querySelector('.video-stream');
+            if (videoStream) {
+                videoStream.onerror = function () {
+                    console.log('视频流连接失败，显示备用图标');
+                    this.style.display = 'none';
+                    const cameraFeed = this.parentElement;
+                    // 检查是否已经有备用图标
+                    if (!cameraFeed.querySelector('.feed-icon')) {
+                        const icon = document.createElement('i');
+                        icon.className = 'fas fa-mountain feed-icon';
+                        cameraFeed.appendChild(icon);
+                    }
+                };
+
+                // 视频加载成功时隐藏备用图标
+                videoStream.onload = function () {
+                    console.log('视频流连接成功');
+                    const cameraFeed = this.parentElement;
+                    const existingIcon = cameraFeed.querySelector('.feed-icon');
+                    if (existingIcon) {
+                        existingIcon.remove();
+                    }
+                };
+            }
+        })();
+    </script>
+</body>
+
+</html>
