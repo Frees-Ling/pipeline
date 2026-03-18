@@ -102,6 +102,7 @@ def wait_for_connection(drone, timeout=30.0):
 def set_mode_and_arm(set_mode_client, arming_client, mode='OFFBOARD'):
     try:
         set_mode_resp = set_mode_client(0, mode)
+        rospy.sleep(1.0)
         if not set_mode_resp.mode_sent:
             rospy.logerr('[ARM] 模式切换失败：%s', mode)
             return False
@@ -155,16 +156,22 @@ def main():
         rospy.logerr('[STARTUP] MAVROS 连接失败, 退出')
         return
 
-    # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
-    for _ in range(10):
-        target_pose = PoseStamped()
-        target_pose.pose.position.x = drone.init_pose.pose.position.x
-        target_pose.pose.position.y = drone.init_pose.pose.position.y
-        target_pose.pose.position.z = drone.init_pose.pose.position.z
-        
+    target_pose = PoseStamped()
+    target_pose.pose.position.x = 0
+    target_pose.pose.position.y = 0
+    target_pose.pose.position.z = 0
+
+    rate = rospy.Rate(20)
+
+    def publish_setpoint(event=None):
         drone.pos_pub.publish(target_pose)
-        rate = rospy.Rate(20)
+
+    # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
+    for _ in range(50):
+        drone.pos_pub.publish(target_pose)
         rate.sleep()
+
+    rospy.Timer(rospy.Duration(0.05), publish_setpoint)
 
     if not set_mode_and_arm(set_mode_client, arming_client, mode):
         rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
