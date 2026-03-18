@@ -4,7 +4,6 @@
 """
 
 import os
-from tarfile import tar_filter
 import ros
 import rospy
 import yaml
@@ -164,7 +163,8 @@ def main():
         target_pose.pose.position.z = drone.init_pose.pose.position.z
         
         drone.pos_pub.publish(target_pose)
-        rospy.Rate.sleep()
+        rate = rospy.Rate(20)
+        rate.sleep()
 
     if not set_mode_and_arm(set_mode_client, arming_client, mode):
         rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
