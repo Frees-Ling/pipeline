@@ -4,7 +4,7 @@ import numpy as np
 import cv2
 
 async def receive():
-    uri = "ws://开发板IP:8765"
+    uri = "ws://192.168.2.27:8765"
 
     async with websockets.connect(uri) as websocket:
         while True:
