@@ -155,14 +155,7 @@ def main():
         return
 
     # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
-    rate = rospy.Rate(20)
-    for i in range(50):
-        if rospy.is_shutdown():
-            return
-        drone.send_position(drone.init_pose.pose.position.x,
-                            drone.init_pose.pose.position.y,
-                            drone.init_pose.pose.position.z)
-        rate.sleep()
+
 
     if not set_mode_and_arm(set_mode_client, arming_client, mode):
         rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
@@ -180,7 +173,7 @@ def main():
         sm.add(
             'FORWARD',
             Forward(forward_distance, takeoff_altitude, allow_error, drone.pose, drone.init_pose, drone.pos_pub),
-            transitions={'success': 'LAND'}
+            transitions={'success': 'LAND', 'fail': 'LAND'}
         )
         sm.add(
             'LAND',
