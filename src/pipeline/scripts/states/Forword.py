@@ -59,8 +59,7 @@ class Forward(SmachState):
             if tick >= 20:
                 rospy.loginfo("FORWARD OK. -> LAND")
                 return "success"
-            
-            if rospy.Time.now():
+            elif rospy.Time.now():
                 rospy.logerr("TAKEOFF 超时失败")
                 return "fail"
             

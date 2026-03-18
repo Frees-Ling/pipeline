@@ -57,8 +57,7 @@ class TakeOff(SmachState):
                 rospy.loginfo("TAKEOFF stable. -> FORWARD")
                 print("TAKEOFF stable. -> FORWARD")
                 return "success"
-            
-            if rospy.Time.now() > timeout:
+            elif rospy.Time.now() > timeout:
                 rospy.logerr("TAKEOFF 超时失败")
                 return "fail"
             
