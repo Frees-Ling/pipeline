@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<body>
+    < img id="video" width="640"/>
+
+    <script>
+        const ws = new WebSocket("ws://192.168.2.27:8765");
+        ws.binaryType = "blob";
+
+        ws.onmessage = function(event) {
+            const url = URL.createObjectURL(event.data);
+            document.getElementById("video").src = url;
+        };
+    </script>
+</body>
+</html>
