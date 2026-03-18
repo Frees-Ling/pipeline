@@ -4,6 +4,8 @@
 """
 
 import os
+from tarfile import tar_filter
+import ros
 import rospy
 import yaml
 import math
@@ -155,7 +157,14 @@ def main():
         return
 
     # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
-
+    for _ in range(10):
+        target_pose = PoseStamped()
+        target_pose.pose.position.x = drone.init_pose.pose.position.x
+        target_pose.pose.position.y = drone.init_pose.pose.position.y
+        target_pose.pose.position.z = drone.init_pose.pose.position.z
+        
+        drone.pos_pub.publish(target_pose)
+        rospy.Rate.sleep()
 
     if not set_mode_and_arm(set_mode_client, arming_client, mode):
         rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
