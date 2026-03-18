@@ -20,7 +20,7 @@ class Forward(SmachState):
 )                   
     """
     def __init__(self, distance, altitude, allow_error, mav_info, init_pose, pub):
-        SmachState.__init__(self, outcomes=['success'])
+        SmachState.__init__(self, outcomes=['success','fail'])
 
         self.distance = distance
         self.altitude = altitude
@@ -34,6 +34,7 @@ class Forward(SmachState):
         rate = rospy.Rate(20.0) #HZ
         tick = 0
         target_pose = PoseStamped()
+        timeout = rospy.Time.now() + rospy.Duration(10)
 
         while not rospy.is_shutdown():
             # 目标点
@@ -58,5 +59,9 @@ class Forward(SmachState):
             if tick >= 20:
                 rospy.loginfo("FORWARD OK. -> LAND")
                 return "success"
+            
+            if rospy.Time.now():
+                rospy.logerr("TAKEOFF 超时失败")
+                return "fail"
             
             rate.sleep()
