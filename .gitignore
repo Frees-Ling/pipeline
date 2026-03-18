@@ -10,7 +10,7 @@ install/
 *.tmp
 *.cache
 
-.DS_Stroe
+.DS_Store
 
 Thumbs.db
 
@@ -26,4 +26,5 @@ pycache/
 
 .venv
 
-*~
+*~.DS_Store
+**/.DS_Store
