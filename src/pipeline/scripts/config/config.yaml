@@ -1,9 +1,9 @@
 # 起飞参数
-takeoff_altitude: 0.1
+takeoff_altitude: 0.5
 allow_error: 0.1
 
 # 前进参数
-forward_distance: 2.0
+forward_distance: 1.0
 
 # 设定模式
 mode: ALTCTL
