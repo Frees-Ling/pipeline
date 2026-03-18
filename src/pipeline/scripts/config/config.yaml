@@ -1,5 +1,5 @@
 # 起飞参数
-takeoff_altitude: 0.5
+takeoff_altitude: 1.0
 allow_error: 0.1
 
 # 前进参数

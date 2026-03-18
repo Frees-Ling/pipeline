@@ -46,3 +46,6 @@ def vel_callback(msg):
 # rostopic echo /mavros/local_position/pose
 # rostopic type /mavros/local_position/pose
 # rosmsg show geometry_msgs/PoseStamped
+
+# /usb_cam/image_raw
+# /mavros/px4flow/optical_flow_rad
