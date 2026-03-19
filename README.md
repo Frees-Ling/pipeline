@@ -31,7 +31,7 @@
 
 ## 测试代码方法
 开启多个终端，分别输入以下指令<br>
-`catkin_make`
+`catkin_make`            
 `roslaunch mavros px4.launch `<br>
 `rostopic echo /mavros/state`<br>
 `source devel/setup.bash`               
