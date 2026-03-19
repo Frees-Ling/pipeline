@@ -263,7 +263,7 @@ def set_mode_and_arm(set_mode_client, arming_client, mode='OFFBOARD'):
             rospy.logerr('[ARM] 模式切换失败：%s', mode)
             return False
         rospy.loginfo('[ARM] 模式已切换为 %s', mode)
-    except rospy.ServiceException as e:
+    except rospy.ServiceException as e: 
         rospy.logerr('[ARM] 模式切换服务错误：%s', e)
         return False
 
