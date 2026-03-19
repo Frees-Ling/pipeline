@@ -22,11 +22,14 @@
 ## 网页展示
 等待上述步骤完成，打开`start`文件夹，运行网页即可展示视频流
 
-
 ## 测试代码方法
 开启多个终端，分别输入以下指令<br>
+`catkin_make`
 `roslaunch mavros px4.launch `<br>
 `rostopic echo /mavros/state`<br>
+`source devel/setup.bash`               
+> 由于不同的硬件之间都不一样，所以需要重新构建编译和进目录
+
 `rosrun pipeline xxx.py`<br>
 > xxx is test file
 
