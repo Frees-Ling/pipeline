@@ -99,8 +99,8 @@ def wait_for_connection(drone, timeout=30.0):
         if connected_ok and not system_ok:
             rospy.logwarn_throttle(2, '[MAVROS] 已连接、初始位置已记录，但 FCU system_status=%s，等待健康状态', drone.state.system_status)
 
-            # 容错：如果 30s 以上仍然出现 system_status=0，就放宽限制继续启动
-            if (rospy.Time.now() - start_ts).to_sec() > 30.0:
+            # 容错：如果 10s 以上仍然出现 system_status=0，就放宽限制继续启动（适用于该平台死锁情况）
+            if (rospy.Time.now() - start_ts).to_sec() > 10.0:
                 rospy.logwarn('[MAVROS] 等待 system_status 过久(%s)，放宽要求继续启动（后续仍会继续尝试 ARM）', drone.state.system_status)
                 return True
         else:
@@ -144,8 +144,8 @@ def wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose
             last_mode_req = rospy.Time.now()
 
         if drone.state.mode == mode and not drone.state.armed and (rospy.Time.now() - last_arm_req > rospy.Duration(1.0)):
-            # 默认条件：仅 system_status 可解锁时尝试arm；超过 25s 强制尝试（兼容厂商异常状态0场景）
-            can_arm_cond = drone.state.system_status in [4, 5, 6, 7, 8] or (rospy.Time.now() - start_ts).to_sec() > 25.0
+            # 默认条件：仅 system_status 可解锁时尝试arm；超过 10s 强制尝试（兼容厂商异常状态0场景）
+            can_arm_cond = drone.state.system_status in [4, 5, 6, 7, 8] or (rospy.Time.now() - start_ts).to_sec() > 10.0
 
             if can_arm_cond:
                 try:
