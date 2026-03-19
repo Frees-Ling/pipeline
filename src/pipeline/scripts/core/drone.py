@@ -32,6 +32,8 @@ class Drone:
 
     def state_cb(self, msg):
         self.state = msg
+        rospy.logdebug('[DRONE] state connected=%s mode=%s armed=%s system_status=%s',
+                       msg.connected, msg.mode, msg.armed, msg.system_status)
 
     def pose_cb(self, msg):
         self.pose = msg

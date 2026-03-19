@@ -129,15 +129,19 @@ def wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose
             last_mode_req = rospy.Time.now()
 
         if drone.state.mode == mode and not drone.state.armed and (rospy.Time.now() - last_arm_req > rospy.Duration(1.0)):
-            try:
-                arm_resp = arming_client(True)
-                if arm_resp.success:
-                    rospy.loginfo('[ARM] 解锁成功')
-                else:
-                    rospy.logwarn('[ARM] 解锁失败（重试中）')
-            except rospy.ServiceException as e:
-                rospy.logerr('[ARM] 服务错误: %s', e)
-            last_arm_req = rospy.Time.now()
+            # 仅在状态可解锁时尝试arm
+            if drone.state.system_status in [4, 5, 6, 7, 8]:
+                try:
+                    arm_resp = arming_client(True)
+                    if arm_resp.success:
+                        rospy.loginfo('[ARM] 解锁成功')
+                    else:
+                        rospy.logwarn('[ARM] 解锁失败（重试中）')
+                except rospy.ServiceException as e:
+                    rospy.logerr('[ARM] 服务错误: %s', e)
+                last_arm_req = rospy.Time.now()
+            else:
+                rospy.logwarn_throttle(2, '[ARM] system_status=%s 不可解锁，等待中', drone.state.system_status)
 
         if drone.state.mode == mode and drone.state.armed:
             rospy.loginfo('[ARM] OFFBOARD 已开启，已解锁')
