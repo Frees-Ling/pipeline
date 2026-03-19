@@ -88,13 +88,23 @@ def wait_for_connection(drone, timeout=30.0):
     start_ts = rospy.Time.now()
     rate = rospy.Rate(5)
     while not rospy.is_shutdown():
-        if drone.state.connected and drone.init_ok:
-            rospy.loginfo('[MAVROS] 已连接且获取到了初始位置')
+        # 等待连接 + 位置初始化 + FCU 状态可 arm
+        connected_ok = drone.state.connected and drone.init_ok
+        system_ok = drone.state.system_status in [4, 5, 6, 7, 8]  # STANDBY / ACTIVE / CRITICAL / EMERGENCY / POWEROFF
+
+        if connected_ok and system_ok:
+            rospy.loginfo('[MAVROS] 已连接、初始位置已记录且 FCU 状态健康（system_status=%s）', drone.state.system_status)
             return True
+
+        if connected_ok and not system_ok:
+            rospy.logwarn_throttle(2, '[MAVROS] 已连接、初始位置已记录，但 FCU system_status=%s，等待健康状态', drone.state.system_status)
+        else:
+            rospy.loginfo_throttle(2, '[MAVROS] 等待连接：%s, 初始位置=%s, system_status=%s', drone.state.connected, drone.init_ok, drone.state.system_status)
+
         if (rospy.Time.now() - start_ts).to_sec() > timeout:
             rospy.logwarn('[MAVROS] 等待连接超时 %ds，当前 state=%s', timeout, drone.state)
             return False
-        rospy.loginfo_throttle(2, '[MAVROS] 等待连接：%s, 初始位置=%s', drone.state.connected, drone.init_ok)
+
         rate.sleep()
     return False
 
