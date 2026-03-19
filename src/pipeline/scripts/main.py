@@ -156,26 +156,67 @@ def main():
         rospy.logerr('[STARTUP] MAVROS 连接失败, 退出')
         return
 
-    target_pose = PoseStamped()
-    target_pose.pose.position.x = 0
-    target_pose.pose.position.y = 0
-    target_pose.pose.position.z = 0
-
+    rospy.loginfo('[INIT] 等待位置初始化...')
     rate = rospy.Rate(20)
 
-    def publish_setpoint(event=None):
-        drone.pos_pub.publish(target_pose)
-
-    # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
-    for _ in range(50):
-        drone.pos_pub.publish(target_pose)
+    while not rospy.is_shutdown() and not drone.init_ok:
         rate.sleep()
 
-    rospy.Timer(rospy.Duration(0.05), publish_setpoint)
+    rospy.loginfo('[INIT] 初始位置已获取')
 
-    if not set_mode_and_arm(set_mode_client, arming_client, mode):
-        rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
-        return
+    # ===== 设置起飞目标点 =====
+    target_pose = PoseStamped()
+    target_pose.pose.position.x = drone.init_pose.pose.position.x
+    target_pose.pose.position.y = drone.init_pose.pose.position.y
+    target_pose.pose.position.z = drone.init_pose.pose.position.z + takeoff_altitude
+
+    rospy.loginfo('[TAKEOFF] 目标高度: %.2f', target_pose.pose.position.z)
+
+    last_req = rospy.Time.now()
+
+     # ===== 主控制循环（核心）=====
+    while not rospy.is_shutdown():
+
+        # 🔥 持续发送 setpoint（最关键）
+        drone.pos_pub.publish(target_pose)
+
+        # ===== OFFBOARD =====
+        if drone.state.mode != "OFFBOARD" and (rospy.Time.now() - last_req > rospy.Duration(2.0)):
+            try:
+                resp = set_mode_client(0, "OFFBOARD")
+                if resp.mode_sent:
+                    rospy.loginfo('[MODE] OFFBOARD enabled')
+                else:
+                    rospy.logwarn('[MODE] OFFBOARD failed')
+            except rospy.ServiceException as e:
+                rospy.logerr('[MODE] 服务错误: %s', e)
+
+            last_req = rospy.Time.now()
+
+        # ===== ARM =====
+        elif not drone.state.armed and (rospy.Time.now() - last_req > rospy.Duration(2.0)):
+            try:
+                resp = arming_client(True)
+                if resp.success:
+                    rospy.loginfo('[ARM] 解锁成功')
+                else:
+                    rospy.logwarn('[ARM] 解锁失败（重试中）')
+            except rospy.ServiceException as e:
+                rospy.logerr('[ARM] 服务错误: %s', e)
+
+            last_req = rospy.Time.now()
+
+        # ===== 判断是否到达起飞点 =====
+        if drone.pose is not None:
+            dx = abs(drone.pose.pose.position.x - target_pose.pose.position.x)
+            dy = abs(drone.pose.pose.position.y - target_pose.pose.position.y)
+            dz = abs(drone.pose.pose.position.z - target_pose.pose.position.z)
+
+            if dx < allow_error and dy < allow_error and dz < allow_error:
+                rospy.loginfo('[TAKEOFF] 起飞完成，进入任务阶段')
+                break
+
+        rate.sleep()
 
     sm = StateMachine(outcomes=['END'])
     sm.userdata.drone = drone
