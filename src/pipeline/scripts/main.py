@@ -4,7 +4,6 @@
 """
 
 import os
-import ros
 import rospy
 import yaml
 import math
@@ -203,6 +202,59 @@ def wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose
     return False
 
 
+def perform_takeoff(drone, target_altitude, allow_error=0.3, timeout_s=80.0):
+    """纯算法起飞，基于当前 init_pose + 目标高度。
+
+    不依赖 Home Position，完全通过 local pose 误差判断。
+    """
+    start_ts = rospy.Time.now()
+    rate = rospy.Rate(20)
+    stable_count = 0
+    required_stable = 40
+
+    if not drone.init_ok:
+        rospy.logwarn('[TAKEOFF] 起飞前未初始化位置，等待中...')
+        while not rospy.is_shutdown() and not drone.init_ok:
+            if (rospy.Time.now() - start_ts).to_sec() > timeout_s:
+                rospy.logerr('[TAKEOFF] 等待 init_ok 超时 %ds', timeout_s)
+                return False
+            rate.sleep()
+
+    target_z = drone.init_pose.pose.position.z + target_altitude
+    target_x = drone.init_pose.pose.position.x
+    target_y = drone.init_pose.pose.position.y
+
+    rospy.loginfo('[TAKEOFF] 目标点 x=%.3f y=%.3f z=%.3f', target_x, target_y, target_z)
+
+    while not rospy.is_shutdown():
+        drone.send_position(target_x, target_y, target_z)
+
+        if drone.pose is not None and drone.init_ok:
+            err_x = abs(drone.pose.pose.position.x - target_x)
+            err_y = abs(drone.pose.pose.position.y - target_y)
+            err_z = abs(drone.pose.pose.position.z - target_z)
+
+            if err_x < allow_error and err_y < allow_error and err_z < allow_error:
+                stable_count += 1
+                rospy.loginfo_throttle(2, '[TAKEOFF] 稳定计数 %d/%d，误差 x=%.3f y=%.3f z=%.3f',
+                                       stable_count, required_stable, err_x, err_y, err_z)
+            else:
+                stable_count = 0
+                rospy.loginfo_throttle(2, '[TAKEOFF] 误差 x=%.3f y=%.3f z=%.3f', err_x, err_y, err_z)
+
+            if stable_count >= required_stable:
+                rospy.loginfo('[TAKEOFF] 起飞完成')
+                return True
+
+        if (rospy.Time.now() - start_ts).to_sec() > timeout_s:
+            rospy.logerr('[TAKEOFF] 起飞超时 %ds，未到达目标', timeout_s)
+            return False
+
+        rate.sleep()
+
+    return False
+
+
 def set_mode_and_arm(set_mode_client, arming_client, mode='OFFBOARD'):
     try:
         set_mode_resp = set_mode_client(0, mode)
@@ -284,25 +336,13 @@ def main():
         return
 
     rospy.loginfo('[TAKEOFF] 已进入 OFFBOARD 且已解锁，开始上升到目标高度')
-    rate = rospy.Rate(20)
 
-    # ===== 主控制循环（核心）=====
-    while not rospy.is_shutdown():
-        drone.pos_pub.publish(target_pose)
+    # 使用纯算法起飞（不依赖 Home Position）
+    if not perform_takeoff(drone, takeoff_altitude, allow_error=allow_error, timeout_s=80.0):
+        rospy.logerr('[TAKEOFF] 起飞阶段失败，退出')
+        return
 
-        # OFFBOARD/ARM 已在启动阶段完成，这里仅检查到达目标高度并进入下一阶段
-
-        # ===== 判断是否到达起飞点 =====
-        if drone.pose is not None:
-            dx = abs(drone.pose.pose.position.x - target_pose.pose.position.x)
-            dy = abs(drone.pose.pose.position.y - target_pose.pose.position.y)
-            dz = abs(drone.pose.pose.position.z - target_pose.pose.position.z)
-
-            if dx < allow_error and dy < allow_error and dz < allow_error:
-                rospy.loginfo('[TAKEOFF] 起飞完成，进入任务阶段')
-                break
-
-        rate.sleep()
+    rospy.loginfo('[TAKEOFF] 起飞阶段成功，进入后续流程')
 
     sm = StateMachine(outcomes=['END'])
     sm.userdata.drone = drone
