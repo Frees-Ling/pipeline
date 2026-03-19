@@ -98,8 +98,13 @@ def wait_for_connection(drone, timeout=30.0):
 
         if connected_ok and not system_ok:
             rospy.logwarn_throttle(2, '[MAVROS] 已连接、初始位置已记录，但 FCU system_status=%s，等待健康状态', drone.state.system_status)
+
+            # 容错：如果 30s 以上仍然出现 system_status=0，就放宽限制继续启动
+            if (rospy.Time.now() - start_ts).to_sec() > 30.0:
+                rospy.logwarn('[MAVROS] 等待 system_status 过久(%s)，放宽要求继续启动（后续仍会继续尝试 ARM）', drone.state.system_status)
+                return True
         else:
-            rospy.loginfo_throttle(2, '[MAVROS] 等待连接：%s, 初始位置=%s, system_status=%s', drone.state.connected, drone.init_ok, drone.state.system_status)
+            rospy.loginfo_throttle(2, '[MAVROS] 等待连接：%s, 初始位置=%s, system_status=%s, mode=%s', drone.state.connected, drone.init_ok, drone.state.system_status, drone.state.mode)
 
         if (rospy.Time.now() - start_ts).to_sec() > timeout:
             rospy.logwarn('[MAVROS] 等待连接超时 %ds，当前 state=%s', timeout, drone.state)
@@ -139,19 +144,21 @@ def wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose
             last_mode_req = rospy.Time.now()
 
         if drone.state.mode == mode and not drone.state.armed and (rospy.Time.now() - last_arm_req > rospy.Duration(1.0)):
-            # 仅在状态可解锁时尝试arm
-            if drone.state.system_status in [4, 5, 6, 7, 8]:
+            # 默认条件：仅 system_status 可解锁时尝试arm；超过 25s 强制尝试（兼容厂商异常状态0场景）
+            can_arm_cond = drone.state.system_status in [4, 5, 6, 7, 8] or (rospy.Time.now() - start_ts).to_sec() > 25.0
+
+            if can_arm_cond:
                 try:
                     arm_resp = arming_client(True)
                     if arm_resp.success:
                         rospy.loginfo('[ARM] 解锁成功')
                     else:
-                        rospy.logwarn('[ARM] 解锁失败（重试中）')
+                        rospy.logwarn('[ARM] 解锁失败（重试中），system_status=%s', drone.state.system_status)
                 except rospy.ServiceException as e:
                     rospy.logerr('[ARM] 服务错误: %s', e)
                 last_arm_req = rospy.Time.now()
             else:
-                rospy.logwarn_throttle(2, '[ARM] system_status=%s 不可解锁，等待中', drone.state.system_status)
+                rospy.logwarn_throttle(2, '[ARM] system_status=%s 不可解锁，等待中（等待时间 %ds）', drone.state.system_status, int((rospy.Time.now() - start_ts).to_sec()))
 
         if drone.state.mode == mode and drone.state.armed:
             rospy.loginfo('[ARM] OFFBOARD 已开启，已解锁')
