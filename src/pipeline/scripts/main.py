@@ -99,6 +99,59 @@ def wait_for_connection(drone, timeout=30.0):
     return False
 
 
+def publish_setpoint_for_duration(drone, pose, duration_s=2.0, hz=20):
+    rate = rospy.Rate(hz)
+    stop_time = rospy.Time.now() + rospy.Duration(duration_s)
+    rospy.loginfo('[SETPOINT] 预热发送 setpoint %.1fs', duration_s)
+    while not rospy.is_shutdown() and rospy.Time.now() < stop_time:
+        drone.pos_pub.publish(pose)
+        rate.sleep()
+
+
+def wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose, mode='OFFBOARD', timeout=60.0):
+    start_ts = rospy.Time.now()
+    last_mode_req = rospy.Time.now() - rospy.Duration(5.0)
+    last_arm_req = rospy.Time.now() - rospy.Duration(5.0)
+    rate = rospy.Rate(20)
+
+    while not rospy.is_shutdown():
+        drone.pos_pub.publish(target_pose)
+
+        if drone.state.mode != mode and (rospy.Time.now() - last_mode_req > rospy.Duration(1.0)):
+            try:
+                resp = set_mode_client(0, mode)
+                if resp.mode_sent:
+                    rospy.loginfo('[MODE] %s enabled', mode)
+                else:
+                    rospy.logwarn('[MODE] %s failed', mode)
+            except rospy.ServiceException as e:
+                rospy.logerr('[MODE] 服务错误: %s', e)
+            last_mode_req = rospy.Time.now()
+
+        if drone.state.mode == mode and not drone.state.armed and (rospy.Time.now() - last_arm_req > rospy.Duration(1.0)):
+            try:
+                arm_resp = arming_client(True)
+                if arm_resp.success:
+                    rospy.loginfo('[ARM] 解锁成功')
+                else:
+                    rospy.logwarn('[ARM] 解锁失败（重试中）')
+            except rospy.ServiceException as e:
+                rospy.logerr('[ARM] 服务错误: %s', e)
+            last_arm_req = rospy.Time.now()
+
+        if drone.state.mode == mode and drone.state.armed:
+            rospy.loginfo('[ARM] OFFBOARD 已开启，已解锁')
+            return True
+
+        if (rospy.Time.now() - start_ts).to_sec() > timeout:
+            rospy.logerr('[ARM] OFFBOARD/ARM 操作超时 %ds', timeout)
+            return False
+
+        rate.sleep()
+
+    return False
+
+
 def set_mode_and_arm(set_mode_client, arming_client, mode='OFFBOARD'):
     try:
         set_mode_resp = set_mode_client(0, mode)
@@ -172,39 +225,21 @@ def main():
 
     rospy.loginfo('[TAKEOFF] 目标高度: %.2f', target_pose.pose.position.z)
 
-    last_req = rospy.Time.now()
+    # 预热 setpoint 发送，满足 PX4 OFFBOARD 要求
+    publish_setpoint_for_duration(drone, target_pose, duration_s=2.0, hz=20)
 
-     # ===== 主控制循环（核心）=====
+    if not wait_for_offboard_and_arm(drone, set_mode_client, arming_client, target_pose, mode=mode, timeout=60.0):
+        rospy.logerr('[STARTUP] OFFBOARD/ARM 无法完成，退出')
+        return
+
+    rospy.loginfo('[TAKEOFF] 已进入 OFFBOARD 且已解锁，开始上升到目标高度')
+    rate = rospy.Rate(20)
+
+    # ===== 主控制循环（核心）=====
     while not rospy.is_shutdown():
-
-        # 🔥 持续发送 setpoint（最关键）
         drone.pos_pub.publish(target_pose)
 
-        # ===== OFFBOARD =====
-        if drone.state.mode != "OFFBOARD" and (rospy.Time.now() - last_req > rospy.Duration(2.0)):
-            try:
-                resp = set_mode_client(0, "OFFBOARD")
-                if resp.mode_sent:
-                    rospy.loginfo('[MODE] OFFBOARD enabled')
-                else:
-                    rospy.logwarn('[MODE] OFFBOARD failed')
-            except rospy.ServiceException as e:
-                rospy.logerr('[MODE] 服务错误: %s', e)
-
-            last_req = rospy.Time.now()
-
-        # ===== ARM =====
-        elif not drone.state.armed and (rospy.Time.now() - last_req > rospy.Duration(2.0)):
-            try:
-                resp = arming_client(True)
-                if resp.success:
-                    rospy.loginfo('[ARM] 解锁成功')
-                else:
-                    rospy.logwarn('[ARM] 解锁失败（重试中）')
-            except rospy.ServiceException as e:
-                rospy.logerr('[ARM] 服务错误: %s', e)
-
-            last_req = rospy.Time.now()
+        # OFFBOARD/ARM 已在启动阶段完成，这里仅检查到达目标高度并进入下一阶段
 
         # ===== 判断是否到达起飞点 =====
         if drone.pose is not None:
