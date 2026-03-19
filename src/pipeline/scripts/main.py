@@ -84,6 +84,33 @@ def init_pid_from_config(pid_cfg):
     return pid_x, pid_y, pid_z
 
 
+def log_fcu_diagnostics(drone):
+    home = drone.home_position
+    ext = drone.extended_state
+    prearm = getattr(Error_log, 'last_status_text', None)
+
+    try:
+        arm_check = rospy.get_param('/mavros/param/ARMING_CHECK')
+    except KeyError:
+        arm_check = None
+
+    try:
+        com_arm_wo_rc = rospy.get_param('/mavros/param/COM_ARM_WO_RC')
+    except KeyError:
+        com_arm_wo_rc = None
+
+    try:
+        com_arm_w_o_gps = rospy.get_param('/mavros/param/COM_ARM_WO_GPS')
+    except KeyError:
+        com_arm_w_o_gps = None
+
+    rospy.logwarn('[DIAG] MAVROS 状态: system_status=%s mode=%s armed=%s', drone.state.system_status, drone.state.mode, drone.state.armed)
+    rospy.logwarn('[DIAG] home_position: %s', home)
+    rospy.logwarn('[DIAG] extended_state: landed_state=%s vtol_state=%s', getattr(ext, 'landed_state', None), getattr(ext, 'vtol_state', None))
+    rospy.logwarn('[DIAG] prearm status_text=%s', prearm)
+    rospy.logwarn('[DIAG] arming params: ARMING_CHECK=%s COM_ARM_WO_RC=%s COM_ARM_WO_GPS=%s', arm_check, com_arm_wo_rc, com_arm_w_o_gps)
+
+
 def wait_for_connection(drone, timeout=30.0):
     start_ts = rospy.Time.now()
     rate = rospy.Rate(5)
@@ -98,6 +125,9 @@ def wait_for_connection(drone, timeout=30.0):
 
         if connected_ok and not system_ok:
             rospy.logwarn_throttle(2, '[MAVROS] 已连接、初始位置已记录，但 FCU system_status=%s，等待健康状态', drone.state.system_status)
+
+            # 软触发诊断：system_status=0 时打印 home/ekf/prearm 详细信息
+            log_fcu_diagnostics(drone)
 
             # 容错：如果 10s 以上仍然出现 system_status=0，就放宽限制继续启动（适用于该平台死锁情况）
             if (rospy.Time.now() - start_ts).to_sec() > 10.0:

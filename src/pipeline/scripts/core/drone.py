@@ -2,6 +2,8 @@ import rospy
 
 from mavros_msgs.msg import State
 from mavros_msgs.msg import PositionTarget
+from mavros_msgs.msg import ExtendedState
+from mavros_msgs.msg import HomePosition
 
 from geometry_msgs.msg import PoseStamped
 
@@ -12,6 +14,8 @@ class Drone:
         self.pose = PoseStamped()
         self.init_pose = PoseStamped()
         self.init_ok = False
+        self.extended_state = ExtendedState()
+        self.home_position = None
 
         # Publisher
         self.pos_pub = rospy.Publisher(
@@ -29,6 +33,8 @@ class Drone:
         # Subscriber
         rospy.Subscriber("mavros/state", State, self.state_cb)
         rospy.Subscriber("mavros/local_position/pose", PoseStamped, self.pose_cb)
+        rospy.Subscriber("mavros/extended_state", ExtendedState, self.extended_state_cb)
+        rospy.Subscriber("mavros/global_position/home", HomePosition, self.home_cb)
 
     def state_cb(self, msg):
         self.state = msg
@@ -37,6 +43,17 @@ class Drone:
 
     def pose_cb(self, msg):
         self.pose = msg
+
+        if not self.init_ok:
+            self.init_pose = msg
+            self.init_ok = True
+            rospy.loginfo('初始位置已记录')
+
+    def extended_state_cb(self, msg):
+        self.extended_state = msg
+
+    def home_cb(self, msg):
+        self.home_position = msg
 
         if not self.init_ok:
             self.init_pose = msg

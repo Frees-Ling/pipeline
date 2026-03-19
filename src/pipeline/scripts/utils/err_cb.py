@@ -19,36 +19,11 @@ class Error_log:
     否则`Arming denied: EKF not ready`              
     6. 没有FailSafe             
 
-    **一些模式的要求**      
-    ### PX4手动模式                                    
-    MANUAL          
-    IMU正常  RC存在  油门最低                  
-    STABILIZED                  
-    IMU正常  姿态估计稳定               
-    ARCO        
-    IMU   角速度估计              
-    RATTITUDE           
-    小角度 → Stabilized                 
-    大角度 → Acro                       
-    ### PX4半自动模式（不要求GPS）           
-    ALTCTL                  
-    IMU  气压计  高度估计             
-    POSCTL                  
-    **必须要`local position estimate`**             
-    ### PX4自动模式                 
-    AUTO.MISSION                
-    任务存在   GPS定位     home position   EKF稳定               
-    AUTO.LOITER            
-    GPS定位   home position                        
-    AUTO.RTL             
-    home position  GPS              
-    AUTO.TAKEOFF            
-    GPS   home position                           
-    AUTO.LAND         
-    高度估计                                      
-    ### PX4外部控制模式 **OFFBOARD**             
-    必须要有Home Position                  
+    注意：此类保存最后一条 statustext，供系统诊断使用。
     """
+
+    last_status_text = None
+
     def __init__(self):
         pass
          
@@ -65,6 +40,7 @@ class Error_log:
         **OFFBOARD**         
         """
         text = msg.text
+        Error_log.last_status_text = text
         rospy.loginfo(f"[PX4] {text}")
 
         if "home position" in text:
