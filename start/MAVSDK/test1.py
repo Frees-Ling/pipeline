@@ -1,9 +1,6 @@
 import asyncio
 import csv
 import io
-from sqlite3 import Row
-import stat
-from turtle import mode
 import anyio
 from mavsdk import System
 from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
@@ -70,17 +67,17 @@ async def run():
         content = await csvfile.read()
     waypoints = [
         (
-            float(Row["t"]),
-            float(Row["px"]),
-            float(Row["py"]),
-            float(Row["pz"]),
-            float(Row["vx"]),
-            float(Row["vy"]),
-            float(Row["vz"]),
-            float(Row["ax"]),
-            float(Row["ay"]),
-            float(Row["az"]),
-            int(Row["mode"])
+            float(row["t"]),
+            float(row["px"]),
+            float(row["py"]),
+            float(row["pz"]),
+            float(row["vx"]),
+            float(row["vy"]),
+            float(row["vz"]),
+            float(row["ax"]),
+            float(row["ay"]),
+            float(row["az"]),
+            int(row["mode"])
         )
         for row in csv.DictReader(io.StringIO(content))
     ]
