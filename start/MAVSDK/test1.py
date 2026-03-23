@@ -8,19 +8,8 @@ from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
 from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = 'COM4'
+connection_string = '/dev/ttyUSB0'
 baud_rate = 115200
-
-def connect(connection_string, baud_rate):
-    print(f"connect: {connection_string}, {baud_rate}")
-    master = mavutil.mavlink_connection(
-        connection_string,
-        baud=baud_rate
-    )
-    
-    master.wait_heartbeat()
-    print(f"Connected! ID:{master.target_system}, func:{master.target_component}")
-    return master
 
 def get_current_waypoint(waypoint, time):
     return next((wp for wp in waypoint if time <= wp[0]), None)
@@ -28,11 +17,6 @@ def get_current_waypoint(waypoint, time):
 
 async def run():
     # mode define
-    
-    try:
-        connect(connection_string,baud_rate)
-    except Exception as e:
-        print("Fail to connect UAV:", e)
     
     mode_descriptions = {
         0: "On the ground",
@@ -50,7 +34,7 @@ async def run():
 
     # connect
     drone = System()
-    await drone.connect(system_address="udpin://0.0.0.0:14540")
+    await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
 
     # wait for drone connect
     print("等待飞机连接......")
@@ -60,11 +44,20 @@ async def run():
             break
 
     # wait for global map
-    print("等待世界坐标......")
-    async for health in drone.telemetry.health():
-        if health.is_global_position_ok and health.is_home_position_ok:
-            print("-- 世界初始坐标定位成功")
-            break
+    # print("等待世界坐标......")
+    # async for health in drone.telemetry.health():
+    #     if health.is_global_position_ok and health.is_home_position_ok:
+    #         print("-- 世界初始坐标定位成功")
+    #         break
+
+    # print("等待本地位置估计......")
+    # async for health in drone.telemetry.health():
+    #     if health.is_local_position_ok:
+    #         print("-- 本地位置OK（可飞）")
+    #         break
+
+    print("跳过位置检查（测试模式）")
+    await asyncio.sleep(2)
 
     # unlock arm
     print("-- ARMING")
