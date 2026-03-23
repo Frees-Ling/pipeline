@@ -8,7 +8,7 @@ from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
 from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = 'COM7'
+connection_string = 'COM4'
 baud_rate = 115200
 
 def connect(connection_string, baud_rate):
@@ -32,9 +32,7 @@ async def run():
     try:
         connect(connection_string,baud_rate)
     except Exception as e:
-        print("Fail to connect UAV")
-    finally:
-        print("ERROR!")
+        print("Fail to connect UAV:", e)
     
     mode_descriptions = {
         0: "On the ground",
