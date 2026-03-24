@@ -50,14 +50,14 @@ async def run():
     #         print("-- 世界初始坐标定位成功")
     #         break
 
-    # print("等待本地位置估计......")
-    # async for health in drone.telemetry.health():
-    #     if health.is_local_position_ok:
-    #         print("-- 本地位置OK（可飞）")
-    #         break
+    print("等待本地位置估计......")
+    async for health in drone.telemetry.health():
+        if health.is_local_position_ok:
+            print("-- 本地位置OK（可飞）")
+            break
 
-    print("跳过位置检查（测试模式）")
-    await asyncio.sleep(2)
+    # print("跳过位置检查（测试模式）")
+    # await asyncio.sleep(2)
 
     # unlock arm
     print("-- ARMING")
