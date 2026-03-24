@@ -1,3 +1,9 @@
+<div align="center">
+    <p>
+        <img src="https://vip.123pan.cn/1816365004/ymjew503t0l000dclkxjukzs1piz3mtpDIYPAqDzAIaOAcxvDdawDO==.png">
+    </p>
+</div>
+
 # 管道巡检无人机(介意勿拍！！！)
 > 本项目由`斗不赢地主`团队开发，主要用于管道巡检无人机的控制和管理。项目包含了无人机的飞行控制、数据采集、图像处理等功能模块，旨在提高管道巡检的效率和安全性。
 
