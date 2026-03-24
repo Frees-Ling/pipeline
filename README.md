@@ -1,6 +1,6 @@
 <div align="center">
     <p>
-        <img src="https://vip.123pan.cn/1816365004/ymjew503t0l000dclkxjukzs1piz3mtpDIYPAqDzAIaOAcxvDdawDO==.png">
+        <img src="/docs/斗不赢/斗不赢.png">
     </p>
 </div>
 
