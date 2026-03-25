@@ -8,12 +8,12 @@ from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
 from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = '/dev/ttyUSB0'
+# connection_string = '/dev/ttyUSB0'
+connection_string = 'udp://:14540'
 baud_rate = 115200
 
 def get_current_waypoint(waypoint, time):
     return next((wp for wp in waypoint if time <= wp[0]), None)
-
 
 async def run():
     # mode define
@@ -34,7 +34,9 @@ async def run():
 
     # connect
     drone = System()
-    await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
+    # await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
+    # roslaunch mavros px4.launch fcu_url:="udp://:14540@127.0.0.1:14557"
+    await drone.connect(system_address="udp://0.0.0.0:14540")
 
     # wait for drone connect
     print("等待飞机连接......")
@@ -50,10 +52,19 @@ async def run():
     #         print("-- 世界初始坐标定位成功")
     #         break
 
-    print("等待本地位置估计......")
+    # print("等待本地位置估计......")
+    # async for health in drone.telemetry.health():
+    #     if health.is_local_position_ok:
+    #         print("-- 本地位置OK（可飞）")
+    #         break
+    
+    print("⏳ 等待飞控完全准备好（可解锁）...")
+
     async for health in drone.telemetry.health():
-        if health.is_local_position_ok:
-            print("-- 本地位置OK（可飞）")
+        print("当前状态:", health)
+
+        if health.is_armable:
+            print("✅ 飞控已准备好，可以解锁")
             break
 
     # print("跳过位置检查（测试模式）")
