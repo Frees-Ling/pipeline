@@ -60,7 +60,8 @@ async def run():
     drone = System()
     # await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
     # roslaunch mavros px4.launch fcu_url:="udp://:14540@127.0.0.1:14557"
-
+    await drone.connect(system_address="udpin://0.0.0.0:14540")
+    
     print("等待连接...")
     async for state in drone.core.connection_state():
         if state.is_connected:
