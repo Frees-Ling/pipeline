@@ -8,7 +8,8 @@ from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
 from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = '/dev/ttyUSB0'
+# connection_string = '/dev/ttyUSB0'
+connection_string = 'udp://:14540'
 baud_rate = 115200
 
 def get_current_waypoint(waypoint, time):
@@ -34,7 +35,8 @@ async def run():
 
     # connect
     drone = System()
-    await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
+    # await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
+    # roslaunch mavros px4.launch fcu_url:="udp://:14540@127.0.0.1:14557"
 
     # wait for drone connect
     print("等待飞机连接......")
