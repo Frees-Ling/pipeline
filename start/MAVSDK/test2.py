@@ -10,7 +10,8 @@ from mavsdk.offboard import VelocityNedYaw, OffboardError
 from mavsdk.telemetry import LandedState
 
 # connection_string = 'udp://:14540'
-connection_string = 'serial:///dev/ttyUSB0:115200'
+# connection_string = 'serial:///dev/ttyUSB0:115200'
+connection_string = "serial:///dev/cu.usbserial-110:115200"
 
 # ================= PID 控制器 =================
 class PID:

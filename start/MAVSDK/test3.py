@@ -55,7 +55,8 @@ def get_current_waypoint(waypoints, t):
 async def run():
 
     # connection_string = 'udp://:14540'
-    connection_string = 'serial:///dev/ttyUSB0:115200'
+    # connection_string = 'serial:///dev/ttyUSB0:115200'
+    connection_string = "serial:///dev/cu.usbserial-110:115200"
 
     drone = System()
 
@@ -98,8 +99,10 @@ async def run():
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     csv_path = os.path.join(BASE_DIR, "simple_mission_v2.csv")
 
-    async with await anyio.open_file(csv_path, "r") as f:
-        content = await f.read()
+    # async with await anyio.open_file(csv_path, "r") as f:
+    #     content = await f.read()
+    with open(csv_path, "r", encoding="utf-8") as f:
+        content = f.read()
 
     waypoints = [
         (
