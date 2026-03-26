@@ -3,78 +3,97 @@ import csv
 import io
 import os
 import time
+import math
 
 from mavsdk import System
 from mavsdk.offboard import VelocityNedYaw, OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = 'serial:///dev/ttyUSB0:115200'  # 请根据实际串口配置修改
+# connection_string = 'udp://:14540'
+connection_string = 'serial:///dev/ttyUSB0:115200'
 
-# =================== PID 控制器类 ===================
+# ================= PID 控制器 =================
 class PID:
-    def __init__(self, kp, ki, kd, integral_limit=1.0, output_limit=5.0):
+    def __init__(self, kp, ki, kd, integral_limit=1.0, output_limit=3.0):
         self.kp = kp
         self.ki = ki
         self.kd = kd
+
         self.integral = 0.0
         self.prev_error = 0.0
+
         self.integral_limit = integral_limit
         self.output_limit = output_limit
 
     def update(self, error, dt):
-        # 积分累加并限幅
+        # 积分
         self.integral += error * dt
-        if self.integral > self.integral_limit:
-            self.integral = self.integral_limit
-        elif self.integral < -self.integral_limit:
-            self.integral = -self.integral_limit
+        self.integral = max(min(self.integral, self.integral_limit), -self.integral_limit)
 
-        # 计算微分（可加简单滤波）
+        # 微分
         derivative = (error - self.prev_error) / dt if dt > 0 else 0.0
-
-        # PID 输出
-        output = self.kp * error + self.ki * self.integral + self.kd * derivative
-
-        # 输出限幅，避免过冲
-        if output > self.output_limit:
-            output = self.output_limit
-        elif output < -self.output_limit:
-            output = -self.output_limit
-
         self.prev_error = error
-        return output
+
+        output = self.kp * error + self.ki * self.integral + self.kd * derivative
+        return max(min(output, self.output_limit), -self.output_limit)
 
 
-# 获取当前时间对应的轨迹点
+# ================= 工具函数 =================
 def get_current_waypoint(waypoints, t_now):
     return next((wp for wp in waypoints if t_now <= wp[0]), None)
 
 
+def wrap_angle(angle):
+    while angle > 180:
+        angle -= 360
+    while angle < -180:
+        angle += 360
+    return angle
+
+
+# ================= 全局状态 =================
+current_pos = {"x": 0, "y": 0, "z": 0}
+current_yaw = 0.0
+
+
+# ================= 后台Telemetry =================
+async def telemetry_task(drone):
+    global current_pos, current_yaw
+
+    async def pos_loop():
+        async for pos in drone.telemetry.position_velocity_ned():
+            current_pos["x"] = pos.position.north_m
+            current_pos["y"] = pos.position.east_m
+            current_pos["z"] = pos.position.down_m
+
+    async def yaw_loop():
+        async for att in drone.telemetry.attitude_euler():
+            current_yaw = att.yaw_deg
+
+    await asyncio.gather(pos_loop(), yaw_loop())
+
+
+# ================= 主程序 =================
 async def run():
-    print("🔌 连接飞控中...")
     drone = System()
+
+    print("🔌 连接飞控中...")
     try:
         await drone.connect(system_address=connection_string)
     except Exception as e:
-        print(f"❌ 无法连接飞控: {e}")
+        print("❌ 连接失败:", e)
         return
 
-    # 等待与飞控建立连接
-    async for conn in drone.core.connection_state():
-        if conn.is_connected:
+    async for state in drone.core.connection_state():
+        if state.is_connected:
             print("✅ 飞控已连接")
             break
-    await asyncio.sleep(1)
 
-    # 健康检查：确认飞控自检通过（IMU/GPS/气压计等）
-    print("🧠 等待飞控自检通过...")
+    print("🧠 等待飞控自检...")
+
     async for health in drone.telemetry.health():
-        if health.is_global_position_ok:
-            print("✅ 定位模块正常")
-        if health.is_home_position_ok:
-            print("✅ 定点设定完成")
-        # if health.is_gps_ok:
-        #     print("✅ GPS信号良好（室内可忽略）")
+        print("Health:", health)
+
         if (
             health.is_gyrometer_calibration_ok and
             health.is_accelerometer_calibration_ok and
@@ -82,146 +101,119 @@ async def run():
         ):
             print("✅ 自检通过")
             break
-        # 如果全部准备好，可以解锁
-        if health.is_armable:
-            print("✅ 飞控自检完成，可以解锁")
-            break
-        print("当前状态：", health)
-        await asyncio.sleep(1)
 
-    # 定义PID增益：可在飞行中微调
-    pid_x = PID(kp=1.2, ki=0.0, kd=0.4, integral_limit=1.0, output_limit=3.0)  # 北向
-    pid_y = PID(kp=1.2, ki=0.0, kd=0.4, integral_limit=1.0, output_limit=3.0)  # 东向
-    pid_z = PID(kp=1.0, ki=0.0, kd=0.3, integral_limit=1.0, output_limit=1.5)  # 垂直
-    pid_yaw = PID(kp=0.8, ki=0.0, kd=0.2, integral_limit=0.5, output_limit=30.0)  # 偏航控制 (deg/s 或 deg)
+        await asyncio.sleep(0.5)
 
-    # 发送初始稳定的速度指令，使Offboard准备就绪
-    print("📡 发送初始定点...")
-    for _ in range(50):
-        await drone.offboard.set_velocity_ned(VelocityNedYaw(0.0, 0.0, 0.0, 0.0))
-        await asyncio.sleep(0.05)
+    # ================= PID =================
+    pid_x = PID(1.2, 0.0, 0.4)
+    pid_y = PID(1.2, 0.0, 0.4)
+    pid_z = PID(1.0, 0.0, 0.3, output_limit=1.5)
+    pid_yaw = PID(0.8, 0.0, 0.2, output_limit=30)
 
-    # 解锁无人机
-    try:
-        print("🔓 解锁中...")
-        await drone.action.arm()
-    except Exception as e:
-        print(f"❌ 解锁失败: {e}")
+    # ================= 读取轨迹 =================
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    csv_path = os.path.join(BASE_DIR, "simple_mission_v2.csv")
+
+    if not os.path.exists(csv_path):
+        print("❌ 未找到CSV轨迹文件")
         return
 
-    # 开启Offboard模式
-    try:
-        print("🚀 切换到Offboard模式")
-        await drone.offboard.start()
-    except OffboardError as e:
-        print(f"❌ Offboard启动失败: {e}")
-        return
-
-    # 读取CSV轨迹点 (idx,t,px,py,pz,vx,vy,vz,ax,ay,az,yaw,mode)
-    print("📄 读取轨迹文件...")
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    csv_path = os.path.join(base_dir, "simple_mission_v2.csv")
-    if not os.path.isfile(csv_path):
-        print(f"❌ 未找到轨迹文件: {csv_path}")
-        return
-
-    waypoints = []
     with open(csv_path, "r") as f:
         reader = csv.DictReader(f)
-        for row in reader:
-            # 时间、X、Y、Z（下为负）、Yaw（度）、mode
-            waypoints.append((float(row["t"]),
-                              float(row["px"]),
-                              float(row["py"]),
-                              -float(row["pz"]),
-                              float(row["yaw"]),
-                              int(row["mode"])))
-    if not waypoints:
-        print("❌ 轨迹文件为空或格式错误")
+        waypoints = [
+            (
+                float(r["t"]),
+                float(r["px"]),
+                float(r["py"]),
+                -float(r["pz"]),
+                float(r["yaw"]),
+                int(r["mode"])
+            )
+            for r in reader
+        ]
+
+    print("📡 发送初始 setpoint")
+
+    for _ in range(100):
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
+        await asyncio.sleep(0.05)
+
+    print("🔓 解锁")
+    await drone.action.arm()
+
+    print("🚀 启动 Offboard")
+    try:
+        await drone.offboard.start()
+    except OffboardError as e:
+        print("❌ Offboard失败:", e)
         return
+
+    # ✅ 启动 telemetry 后台线程
+    asyncio.create_task(telemetry_task(drone))
+    await asyncio.sleep(1)
+
+    # ================= 控制循环 =================
+    print("🎯 开始飞行")
+
+    t = 0.0
+    dt = 0.05
     total_time = waypoints[-1][0]
 
-    # 主循环：执行轨迹跟踪
-    print("🎯 开始轨迹跟踪")
-    t = 0.0
-    dt = 0.1  # 控制周期0.1s
-    last_time = time.time()
+    while t <= total_time:
 
-    async for pos_vel in drone.telemetry.position_velocity_ned():
-        now = time.time()
-        dt_real = now - last_time
-        last_time = now
-        if dt_real <= 0.0:
-            dt_real = dt
-
-        # 获取当前轨迹点
         wp = get_current_waypoint(waypoints, t)
-        if wp is None or t > total_time:
+        if wp is None:
             break
-        target_x, target_y, target_z, target_yaw, mode = wp[1], wp[2], wp[3], wp[4], wp[5]
 
-        # 当前状态
-        current = pos_vel.position
-        curr_x = current.north_m
-        curr_y = current.east_m
-        curr_z = current.down_m
-        current_yaw = pos_vel.orientation  # 使用四元数转换或heading()接口
-        # 这里假设当前航向从pos_vel.orientation（四元数）计算得到偏航角
-        # 略去四元数转角计算，实际可用drone.telemetry.heading()
+        target_x, target_y, target_z, target_yaw, mode = wp[1:]
 
-        # 计算位置误差并做PID
-        error_x = target_x - curr_x
-        error_y = target_y - curr_y
-        error_z = target_z - curr_z
-        error_yaw = target_yaw - current_yaw  # 单位角度，可正负，注意归一化到[-180,180]
-        # 简单角度归一化
-        while error_yaw > 180.0: error_yaw -= 360.0
-        while error_yaw < -180.0: error_yaw += 360.0
+        curr_x = current_pos["x"]
+        curr_y = current_pos["y"]
+        curr_z = current_pos["z"]
 
-        vx = pid_x.update(error_x, dt_real)
-        vy = pid_y.update(error_y, dt_real)
-        vz = pid_z.update(error_z, dt_real)
-        vyaw = pid_yaw.update(error_yaw, dt_real)
+        # ================= PID =================
+        vx = pid_x.update(target_x - curr_x, dt)
+        vy = pid_y.update(target_y - curr_y, dt)
+        vz = pid_z.update(target_z - curr_z, dt)
 
-        # 生成速度控制指令 (NED坐标系, vyaw是期望偏航速度或角度增量)
+        yaw_error = wrap_angle(target_yaw - current_yaw)
+        vyaw = pid_yaw.update(yaw_error, dt)
+
+        # 抗漂移
+        vx *= 0.95
+        vy *= 0.95
+
         try:
             await drone.offboard.set_velocity_ned(
                 VelocityNedYaw(vx, vy, vz, current_yaw + vyaw)
             )
         except Exception as e:
-            print(f"❌ 发送控制命令失败: {e}")
+            print("❌ 控制失败:", e)
 
-        # 日志输出
-        print(f"[t={t:.1f}] 目标({target_x:.2f},{target_y:.2f},{target_z:.2f},{target_yaw:.1f}°) 当前位置({curr_x:.2f},{curr_y:.2f},{curr_z:.2f},{current_yaw:.1f}°) 速度命令({vx:.2f},{vy:.2f},{vz:.2f}, yaw+={vyaw:.2f})")
-        
-        # 时间前进
+        print(f"[t={t:.2f}] pos=({curr_x:.2f},{curr_y:.2f},{curr_z:.2f},{current_yaw:.1f}) "
+              f"cmd=({vx:.2f},{vy:.2f},{vz:.2f},{vyaw:.2f})")
+
         await asyncio.sleep(dt)
         t += dt
 
-    # 轨迹完成，降落并复位
-    print("🛬 任务结束，开始降落")
-    try:
-        await drone.action.land()
-    except Exception as e:
-        print(f"❌ 降落指令失败: {e}")
+    # ================= 降落 =================
+    print("🛬 降落中...")
+    await drone.action.land()
 
-    # 等待降落完成
-    async for land_state in drone.telemetry.landed_state():
-        if land_state == LandedState.ON_GROUND:
-            print("✅ 已安全落地")
+    async for state in drone.telemetry.landed_state():
+        if state == LandedState.ON_GROUND:
+            print("✅ 已落地")
             break
 
-    # 退出Offboard并断开
+    print("🧹 清理")
     try:
         await drone.offboard.stop()
     except Exception as e:
-        print(f"⚠️ Offboard模式退出异常: {e}")
-    try:
-        await drone.action.disarm()
-    except Exception as e:
-        print(f"⚠️ 解锁失败: {e}")
+        print("⚠️ Offboard stop失败:", e)
 
-    print("🏁 飞行任务完成，系统退出")
+    await drone.action.disarm()
+    print("🎉 完成")
+
 
 if __name__ == "__main__":
     asyncio.run(run())

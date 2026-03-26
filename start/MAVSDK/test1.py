@@ -9,8 +9,8 @@ from mavsdk.offboard import PositionNedYaw, VelocityNedYaw
 from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
-connection_string = 'serial:///dev/ttyUSB0:115200' 
-# connection_string = 'udp://:14540'
+# connection_string = 'serial:///dev/ttyUSB0:115200' 
+connection_string = 'udp://:14540'
 # connection_string = "serial:///dev/cu.usbserial-110:115200"
 
 def get_current_waypoint(waypoints, time_now):
