@@ -7,6 +7,7 @@ import os
 import rospy
 import yaml
 import math
+import threading
 from threading import Lock
 
 from mavros_msgs.msg import State
@@ -168,6 +169,18 @@ def main():
         rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
         return
 
+    def keep_setpoint_alive():
+        rate = rospy.Rate(20)
+        while not rospy.is_shutdown():
+            drone.send_position(
+                drone.pose.pose.position.x,
+                drone.pose.pose.position.y,
+                drone.pose.pose.position.z
+            )
+            rate.sleep()
+        
+    threading.Thread(target=keep_setpoint_alive, daemon=True).start()
+
     sm = StateMachine(outcomes=['END'])
     sm.userdata.drone = drone
 
@@ -180,7 +193,7 @@ def main():
         sm.add(
             'FORWARD',
             Forward(forward_distance, takeoff_altitude, allow_error, drone.pose, drone.init_pose, drone.pos_pub),
-            transitions={'success': 'LAND'}
+            transitions={'success': 'LAND', 'fail': 'LAND'}
         )
         sm.add(
             'LAND',

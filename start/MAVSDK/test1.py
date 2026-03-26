@@ -10,8 +10,8 @@ from mavsdk.offboard import OffboardError
 from mavsdk.telemetry import LandedState
 
 # connection_string = '/dev/ttyUSB0' 
-# connection_string = 'udp://:14540'
-connection_string = "serial:///dev/cu.usbserial-110:115200"
+connection_string = 'udp://:14540'
+# connection_string = "serial:///dev/cu.usbserial-110:115200"
 
 
 def get_current_waypoint(waypoints, time_now):
@@ -48,17 +48,19 @@ async def run():
 
     async for health in drone.telemetry.health():
         print("当前状态:", health)
-        if health.is_armable:
+        if health.is_armable and health.is_local_position_ok:
             print("✅ 飞控已准备好")
             break
+        await asyncio.sleep(0.5)
 
     print("发送初始 setpoints...")
 
-    for i in range(20):
-        await drone.offboard.set_position_ned(
-            PositionNedYaw(0.0, 0.0, -1.0, 0.0)
-        )
+    for i in range(100):
+        await drone.offboard.set_position_ned(PositionNedYaw(0.0, 0.0, -1.0, 0.0))
         await asyncio.sleep(0.1)
+
+    print("-- ARMING")
+    await drone.action.arm()
 
     print("-- 启动 Offboard")
 
@@ -67,9 +69,6 @@ async def run():
     except OffboardError as error:
         print(f"Offboard启动失败: {error._result.result}")
         return
-
-    print("-- ARMING")
-    await drone.action.arm()
 
     print("稳定起飞到1m...")
 
@@ -93,7 +92,7 @@ async def run():
             float(row["t"]),
             float(row["px"]),
             float(row["py"]),
-            float(row["pz"]),
+            float(row["pz"]) * (-1),
             float(row["vx"]),
             float(row["vy"]),
             float(row["vz"]),
