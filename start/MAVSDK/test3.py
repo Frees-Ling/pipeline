@@ -88,11 +88,11 @@ async def run():
 
         await asyncio.sleep(0.5)
 
-    # ================= PID 参数（调整后，响应更快但保持平稳） =================
-    # 水平通道：适当提高比例和积分，增大限幅，确保能跟上轨迹速度（0.5 m/s）
-    pid_x = PID(kp=0.8, ki=0.1, kd=0.3, limit=1.5, i_limit=0.8)
-    pid_y = PID(kp=0.8, ki=0.1, kd=0.3, limit=1.5, i_limit=0.8)
-    # 高度通道：提高增益，增大限幅，确保快速爬升到目标高度
+    # ================= PID 参数（水平方向调柔，高度保持不变） =================
+    # 水平通道：降低比例和积分增益，减小限幅，使前进更平稳
+    pid_x = PID(kp=0.4, ki=0.05, kd=0.2, limit=1.0, i_limit=0.4)
+    pid_y = PID(kp=0.4, ki=0.05, kd=0.2, limit=1.0, i_limit=0.4)
+    # 高度通道：保持原参数（起飞很好）
     pid_z = PID(kp=1.2, ki=0.15, kd=0.4, limit=1.2, i_limit=0.6)
     # 偏航通道：保持温和调整
     pid_yaw = PID(1.0, 0.0, 0.1, limit=30)
@@ -224,7 +224,7 @@ async def run():
         vz = pid_z.update(err_z, dt)
         yaw_rate = pid_yaw.update(err_yaw, dt)
 
-        # 可选轻微阻尼，防止超调
+        # 可选轻微阻尼，防止超调（这里不加额外阻尼，仅靠降低增益）
         # vx *= 0.98
         # vy *= 0.98
 
