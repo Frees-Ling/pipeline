@@ -54,9 +54,9 @@ def get_current_waypoint(waypoints, t):
 # ================= 主程序 =================
 async def run():
 
-    # connection_string = 'udp://:14540'
+    connection_string = 'udp://:14540'
     # connection_string = 'serial:///dev/ttyUSB0:115200'
-    connection_string = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string = "serial:///dev/cu.usbserial-110:115200"
 
     drone = System()
 

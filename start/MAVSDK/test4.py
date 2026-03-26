@@ -115,7 +115,7 @@ async def run():
     # =============================
 
     drone = System()
-    await drone.connect(system_address="serial:///dev/cu.usbserial-110:115200")
+    await drone.connect(system_address="udp://:14540")
 
     print("等待连接...")
 
