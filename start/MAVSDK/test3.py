@@ -88,14 +88,14 @@ async def run():
 
         await asyncio.sleep(0.5)
 
-    # ================= PID 参数（大幅降低增益，实现平稳飞行） =================
-    # 水平通道：降低比例、积分、微分，输出限幅也减小
-    pid_x = PID(kp=0.3, ki=0.02, kd=0.2, limit=0.8, i_limit=0.3)
-    pid_y = PID(kp=0.3, ki=0.02, kd=0.2, limit=0.8, i_limit=0.3)
-    # 高度通道：同样降低增益，避免激烈爬升/下降
-    pid_z = PID(kp=0.5, ki=0.01, kd=0.2, limit=0.5, i_limit=0.2)
-    # 偏航通道：降低比例和微分，使偏航调整更缓慢
-    pid_yaw = PID(1.0, 0.0, 0.1, limit=30)   # 限幅30°/s
+    # ================= PID 参数（调整后，响应更快但保持平稳） =================
+    # 水平通道：适当提高比例和积分，增大限幅，确保能跟上轨迹速度（0.5 m/s）
+    pid_x = PID(kp=0.8, ki=0.1, kd=0.3, limit=1.5, i_limit=0.8)
+    pid_y = PID(kp=0.8, ki=0.1, kd=0.3, limit=1.5, i_limit=0.8)
+    # 高度通道：提高增益，增大限幅，确保快速爬升到目标高度
+    pid_z = PID(kp=1.2, ki=0.15, kd=0.4, limit=1.2, i_limit=0.6)
+    # 偏航通道：保持温和调整
+    pid_yaw = PID(1.0, 0.0, 0.1, limit=30)
 
     # ================= 轨迹加载 =================
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -104,12 +104,13 @@ async def run():
     with open(csv_path, "r", encoding="utf-8") as f:
         content = f.read()
 
+    # 读取轨迹，注意：pz 为高度（向上为正），转换为 NED 下的 Z（向下为正）：Z = -pz
     waypoints_orig = [
         (
             float(r["t"]),
             float(r["px"]),
             float(r["py"]),
-            -float(r["pz"]),        # 取负使坐标系统一（向下为正，但轨迹中pz可能是向上为正）
+            -float(r["pz"]),        # 转换为 NED Z
             float(r["yaw"]),
         )
         for r in csv.DictReader(io.StringIO(content))
@@ -117,7 +118,6 @@ async def run():
 
     # ================= 获取当前无人机位置（用于平移轨迹） =================
     print("📍 获取当前位置...")
-    # 等待有有效的本地位置数据
     current_pos = {"x": 0, "y": 0, "z": 0}
     current_yaw = 0
     got_position = False
@@ -129,7 +129,6 @@ async def run():
         got_position = True
         break
 
-    # 如果没有立即获取到，等待一小段时间再尝试
     if not got_position:
         print("⏳ 等待位置数据...")
         await asyncio.sleep(1)
@@ -150,7 +149,7 @@ async def run():
     first_wp = waypoints_orig[0]
     offset_x = current_pos["x"] - first_wp[1]
     offset_y = current_pos["y"] - first_wp[2]
-    offset_z = current_pos["z"] - first_wp[3]
+    offset_z = current_pos["z"] - first_wp[3]   # 注意：Z 也是 NED 坐标系
 
     waypoints = []
     for wp in waypoints_orig:
@@ -177,9 +176,6 @@ async def run():
         return
 
     # ================= 获取状态（后台任务） =================
-    # 注意：current_pos 和 current_yaw 会在 telemetry_loop 中更新
-    # 但我们已经有了初始位置，所以不用等待
-
     async def telemetry_loop():
         nonlocal current_pos, current_yaw
         async for pos in drone.telemetry.position_velocity_ned():
@@ -198,13 +194,11 @@ async def run():
     t = 0
     dt = 0.05
 
-    # 初始化 PID 的 last_error 为 0（因为初始误差已通过平移消除）
+    # 初始化 PID 的 last_error 和 integral 为 0
     pid_x.last_error = 0
     pid_y.last_error = 0
     pid_z.last_error = 0
     pid_yaw.last_error = 0
-
-    # 可选：将积分也清零
     pid_x.integral = 0
     pid_y.integral = 0
     pid_z.integral = 0
@@ -230,7 +224,7 @@ async def run():
         vz = pid_z.update(err_z, dt)
         yaw_rate = pid_yaw.update(err_yaw, dt)
 
-        # 抗漂移：轻微阻尼（可选，这里减小阻尼系数，因为增益已经很低）
+        # 可选轻微阻尼，防止超调
         # vx *= 0.98
         # vy *= 0.98
 
