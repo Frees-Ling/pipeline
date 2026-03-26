@@ -88,11 +88,11 @@ async def run():
 
         await asyncio.sleep(0.5)
 
-    # ================= PID 参数（进一步降低水平增益，大幅降低高度增益） =================
-    # 水平通道：更低的比例和积分，减小限幅，使前进更平缓
-    pid_x = PID(kp=0.3, ki=0.03, kd=0.2, limit=0.8, i_limit=0.3)
-    pid_y = PID(kp=0.3, ki=0.03, kd=0.2, limit=0.8, i_limit=0.3)
-    # 高度通道：降低增益和限幅，避免下降过快导致反弹
+    # ================= PID 参数（进一步降低水平增益，高度保持不变） =================
+    # 水平通道：更低的增益和限幅，使前进更加平缓
+    pid_x = PID(kp=0.2, ki=0.02, kd=0.15, limit=0.6, i_limit=0.2)
+    pid_y = PID(kp=0.2, ki=0.02, kd=0.15, limit=0.6, i_limit=0.2)
+    # 高度通道：保持之前表现良好的参数（起飞降落柔和）
     pid_z = PID(kp=0.7, ki=0.10, kd=0.3, limit=0.8, i_limit=0.4)
     # 偏航通道：保持温和调整
     pid_yaw = PID(1.0, 0.0, 0.1, limit=30)
@@ -223,10 +223,6 @@ async def run():
         vy = pid_y.update(err_y, dt)
         vz = pid_z.update(err_z, dt)
         yaw_rate = pid_yaw.update(err_yaw, dt)
-
-        # 可选轻微阻尼，防止超调（这里不加额外阻尼，仅靠降低增益）
-        # vx *= 0.98
-        # vy *= 0.98
 
         print(f"[t={t:.2f}] pos=({current_pos['x']:.2f},{current_pos['y']:.2f},{current_pos['z']:.2f}) "
               f"err=({err_x:.2f},{err_y:.2f},{err_z:.2f}) cmd=({vx:.2f},{vy:.2f},{vz:.2f},{yaw_rate:.2f})")
