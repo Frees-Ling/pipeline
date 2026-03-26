@@ -5,7 +5,7 @@
 
 import os
 import rospy
-import yaml
+import yaml # type: ignore
 import math
 import threading
 from threading import Lock
