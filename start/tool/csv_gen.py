@@ -42,7 +42,7 @@ yaw_hover = np.zeros_like(t_hover)
 mode_hover_array = np.full_like(t_hover, mode_hover)
 
 # ================= 前进阶段 =================
-t_forward_total = 20.0
+t_forward_total = 10.0
 t_forward = np.arange(0, t_forward_total + dt, dt)
 # 三段加减速
 t_acc = t_forward_total * 0.2
