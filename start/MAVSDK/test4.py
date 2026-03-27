@@ -47,7 +47,8 @@ async def run():
     drone = System()
     print("🔌 连接飞控...")
 
-    await drone.connect(system_address="udpin://0.0.0.0:14540")
+    # await drone.connect(system_address="udpin://0.0.0.0:14540")
+    await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
 
     async for state in drone.core.connection_state():
         if state.is_connected:
