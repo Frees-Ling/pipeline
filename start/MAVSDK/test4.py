@@ -2,305 +2,207 @@ import asyncio
 import csv
 import io
 import os
-import time
+import math
+
 from mavsdk import System
-from mavsdk.offboard import OffboardError, VelocityNedYaw
+from mavsdk.offboard import VelocityNedYaw, OffboardError
+from mavsdk.telemetry import LandedState
 
 
-# =============================
-# PID 控制器
-# =============================
-
-class PIDController:
-
-    def __init__(self, kp, ki, kd, limit=2.0):
-
+# ================= PID 控制器 =================
+class PID:
+    def __init__(self, kp, ki, kd, limit=2.0, i_limit=1.0):
         self.kp = kp
         self.ki = ki
         self.kd = kd
+        self.limit = limit
+        self.i_limit = i_limit
 
         self.integral = 0
-        self.prev_error = 0
-
-        self.limit = limit
+        self.last_error = 0
+        self.last_derivative = 0
 
     def update(self, error, dt):
-
         self.integral += error * dt
-        derivative = (error - self.prev_error) / dt if dt > 0 else 0
+        self.integral = max(min(self.integral, self.i_limit), -self.i_limit)
+
+        derivative = (error - self.last_error) / dt if dt > 0 else 0
+        derivative = 0.7 * self.last_derivative + 0.3 * derivative
+
+        self.last_error = error
+        self.last_derivative = derivative
 
         output = (
-            self.kp * error
-            + self.ki * self.integral
-            + self.kd * derivative
+            self.kp * error +
+            self.ki * self.integral +
+            self.kd * derivative
         )
 
-        self.prev_error = error
-
-        output = max(min(output, self.limit), -self.limit)
-
-        return output
+        return max(min(output, self.limit), -self.limit)
 
 
-# =============================
-# 读取 CSV 轨迹（第一段代码的方式）
-# =============================
-
-def load_trajectory(csv_path):
-
-    traj = []
-
-    with open(csv_path, "r", encoding="utf-8") as f:
-        content = f.read()
-
-    reader = csv.DictReader(io.StringIO(content))
-
-    for row in reader:
-
-        t = float(row["t"])
-
-        px = float(row["px"])
-        py = float(row["py"])
-        pz = float(row["pz"])
-
-        vx = float(row["vx"])
-        vy = float(row["vy"])
-        vz = float(row["vz"])
-
-        yaw = float(row["yaw"])
-
-        mode = int(row["mode"])
-
-        # ENU -> NED
-        z = -pz
-        vz = -vz
-
-        traj.append({
-            "t": t,
-            "x": px,
-            "y": py,
-            "z": z,
-            "vx": vx,
-            "vy": vy,
-            "vz": vz,
-            "yaw": yaw,
-            "mode": mode
-        })
-
-    return traj
-
-
-# =============================
-# 找当前参考点
-# =============================
-
-def get_reference(traj, t):
-
-    for i in range(len(traj) - 1):
-
-        if traj[i]["t"] <= t < traj[i + 1]["t"]:
-            return traj[i]
-
-    return traj[-1]
-
-
-# =============================
-# 主控制函数
-# =============================
-
+# ================= 主程序 =================
 async def run():
 
-    # =============================
-    # 连接 PX4
-    # =============================
-
     drone = System()
-    await drone.connect(system_address="udp://:14540")
+    print("🔌 连接飞控...")
 
-    print("等待连接...")
+    await drone.connect(system_address="udpin://0.0.0.0:14540")
 
     async for state in drone.core.connection_state():
         if state.is_connected:
-            print("无人机已连接")
+            print("✅ 已连接")
             break
 
-    print("等待定位...")
+    print("🧠 等待 EKF 就绪...")
 
     async for health in drone.telemetry.health():
-        if health.is_global_position_ok:
-            print("定位 OK")
+        print("Health:", health)
+
+        if health.is_armable:
+            print("✅ 可以解锁")
             break
 
-    # =============================
-    # 读取轨迹文件
-    # =============================
+        await asyncio.sleep(0.5)
 
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    csv_path = os.path.join(BASE_DIR, "simple_mission_v2.csv")
+    # ================= PID =================
+    pid_vx = PID(0.4, 0.05, 0.1, limit=0.8)
+    pid_vy = PID(0.4, 0.05, 0.1, limit=0.8)
+    pid_z  = PID(0.9, 0.1, 0.25, limit=0.6)
 
-    traj = load_trajectory(csv_path)
+    # ================= 状态变量 =================
+    current_height = 0
+    vel_n = 0
+    vel_e = 0
 
-    print("轨迹点数量:", len(traj))
+    # ================= 传感器监听 =================
+    async def sensor_loop():
+        nonlocal current_height, vel_n, vel_e
 
-    # =============================
-    # PID 控制器
-    # =============================
+        async for data in drone.telemetry.position_velocity_ned():
+            vel_n = data.velocity.north_m_s
+            vel_e = data.velocity.east_m_s
 
-    pid_x = PIDController(0.8, 0.0, 0.2)
-    pid_y = PIDController(0.8, 0.0, 0.2)
-    pid_z = PIDController(1.0, 0.0, 0.3)
+    async def height_loop():
+        nonlocal current_height
+        async for dist in drone.telemetry.distance_sensor():
+            current_height = dist.current_distance_m
 
-    # =============================
-    # 解锁 + 起飞
-    # =============================
+    asyncio.create_task(sensor_loop())
+    asyncio.create_task(height_loop())
 
-    print("解锁")
+    # ================= Offboard 初始化 =================
+    print("🚀 初始化 Offboard")
+
+    for _ in range(50):
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
+        await asyncio.sleep(0.05)
+
+    print("🔓 解锁")
     await drone.action.arm()
-
-    print("起飞")
-    await drone.action.takeoff()
-
-    await asyncio.sleep(5)
-
-    # =============================
-    # 启动 Offboard
-    # =============================
-
-    print("启动 Offboard")
-
-    await drone.offboard.set_velocity_ned(
-        VelocityNedYaw(0, 0, 0, 0)
-    )
 
     try:
         await drone.offboard.start()
-
-    except OffboardError as error:
-
-        print("Offboard 启动失败:", error)
-        await drone.action.disarm()
+        print("🛫 Offboard 已启动")
+    except OffboardError as e:
+        print("❌ Offboard失败:", e)
         return
 
-    # =============================
-    # 当前状态
-    # =============================
+    dt = 0.05
 
-    current_pos = {"x": 0, "y": 0, "z": 0}
+    # ================= 阶段1：起飞 =================
+    print("🚀 起飞阶段")
 
-    async def position_listener():
-        async for pos in drone.telemetry.position_velocity_ned():
+    for _ in range(40):  # 约2秒
+        await drone.offboard.set_velocity_ned(
+            VelocityNedYaw(0, 0, -0.4, 0)
+        )
+        await asyncio.sleep(dt)
 
-            current_pos["x"] = pos.position.north_m
-            current_pos["y"] = pos.position.east_m
-            current_pos["z"] = pos.position.down_m
+    # ================= 阶段2：定高悬停 =================
+    print("🟡 定高悬停")
 
-    asyncio.create_task(position_listener())
+    target_height = 1.2  # 1.2米
 
-    # =============================
-    # 控制循环
-    # =============================
+    for _ in range(60):
+        err_h = target_height - current_height
+        vz = pid_z.update(err_h, dt)
 
-    print("开始轨迹")
-
-    start_time = time.time()
-    last_time = start_time
-
-    while True:
-
-        now = time.time()
-        t = now - start_time
-        dt = now - last_time
-
-        last_time = now
-
-        ref = get_reference(traj, t)
-
-        x_ref = ref["x"]
-        y_ref = ref["y"]
-        z_ref = ref["z"]
-
-        vx_ref = ref["vx"]
-        vy_ref = ref["vy"]
-        vz_ref = ref["vz"]
-
-        yaw_ref = ref["yaw"]
-
-        # =============================
-        # 误差
-        # =============================
-
-        ex = x_ref - current_pos["x"]
-        ey = y_ref - current_pos["y"]
-        ez = z_ref - current_pos["z"]
-
-        # =============================
-        # PID + 前馈
-        # =============================
-
-        vx_cmd = vx_ref + pid_x.update(ex, dt)
-        vy_cmd = vy_ref + pid_y.update(ey, dt)
-        vz_cmd = vz_ref + pid_z.update(ez, dt)
-
-        # =============================
-        # 发送控制
-        # =============================
+        vz = max(min(vz, 0.5), -0.5)
 
         await drone.offboard.set_velocity_ned(
-            VelocityNedYaw(
-                vx_cmd,
-                vy_cmd,
-                vz_cmd,
-                yaw_ref
-            )
+            VelocityNedYaw(0, 0, vz, 0)
+        )
+        await asyncio.sleep(dt)
+
+    # ================= 阶段3：前进 =================
+    print("🔵 前进阶段")
+
+    forward_speed = 0.8
+
+    for _ in range(200):
+
+        # 高度控制
+        err_h = target_height - current_height
+        vz = pid_z.update(err_h, dt)
+
+        # XY 用速度闭环（光流）
+        err_vx = forward_speed - vel_n
+        err_vy = 0 - vel_e
+
+        vx = forward_speed + pid_vx.update(err_vx, dt)
+        vy = pid_vy.update(err_vy, dt)
+
+        vx = max(min(vx, 1.0), -1.0)
+        vy = max(min(vy, 1.0), -1.0)
+        vz = max(min(vz, 0.5), -0.5)
+
+        await drone.offboard.set_velocity_ned(
+            VelocityNedYaw(vx, vy, vz, 0)
         )
 
-        # =============================
-        # 安全保护
-        # =============================
+        print(f"H={current_height:.2f} vx={vx:.2f} vy={vy:.2f}")
 
-        if abs(current_pos["x"]) > 10 or abs(current_pos["y"]) > 10:
+        await asyncio.sleep(dt)
 
-            print("超出安全范围，停止")
+    # ================= 阶段4：悬停 =================
+    print("🟢 悬停")
+
+    for _ in range(80):
+        err_h = target_height - current_height
+        vz = pid_z.update(err_h, dt)
+
+        await drone.offboard.set_velocity_ned(
+            VelocityNedYaw(0, 0, vz, 0)
+        )
+        await asyncio.sleep(dt)
+
+    # ================= 阶段5：降落 =================
+    print("🔴 降落")
+
+    while current_height > 0.15:
+        await drone.offboard.set_velocity_ned(
+            VelocityNedYaw(0, 0, 0.3, 0)
+        )
+        await asyncio.sleep(dt)
+
+    print("🛬 落地")
+
+    await drone.action.land()
+
+    async for state in drone.telemetry.landed_state():
+        if state == LandedState.ON_GROUND:
             break
 
-        # =============================
-        # 结束轨迹
-        # =============================
-
-        if t > traj[-1]["t"]:
-            print("轨迹完成")
-            break
-
-        await asyncio.sleep(0.05)
-
-    # =============================
-    # 停止 Offboard
-    # =============================
-
-    print("停止 Offboard")
+    await drone.action.disarm()
 
     try:
         await drone.offboard.stop()
     except:
         pass
 
-    # =============================
-    # 降落
-    # =============================
+    print("🎉 完成")
 
-    print("降落")
-
-    await drone.action.land()
-
-    await asyncio.sleep(10)
-
-    print("完成")
-
-
-# =============================
-# 程序入口
-# =============================
 
 if __name__ == "__main__":
-
     asyncio.run(run())
