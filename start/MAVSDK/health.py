@@ -58,7 +58,7 @@ async def print_home(drone):
 
 async def run():
     drone = System()
-    await drone.connect(system_address="serial:///dev/ttyUSB0:115200")
+    await drone.connect(system_address="serial:///dev/cu.usbserial-110:115200")
     # roslaunch mavros px4.launch fcu_url:="udp://:14540@127.0.0.1:14557"
     # await drone.connect(system_address="udpin://0.0.0.0:14540")
     
@@ -71,7 +71,7 @@ async def run():
     # ===== 核心信息（起飞必须）=====
     await print_health(drone)
     await print_position(drone)
-    await print_gps(drone)
+    # await print_gps(drone)
 
     # ===== 飞行状态 =====
     await print_flight_mode(drone)

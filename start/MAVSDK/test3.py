@@ -76,8 +76,8 @@ def get_current_velocity(velocity_profile, t):
 async def run():
 
     # connection_string = 'udp://:14540'
-    connection_string = 'serial:///dev/ttyUSB0:115200'
-    # connection_string = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string = 'serial:///dev/ttyUSB0:115200'
+    connection_string = "serial:///dev/cu.usbserial-110:115200"
 
     drone = System()
 
@@ -95,20 +95,20 @@ async def run():
             print("✅ 飞控已连接")
             break
 
-    print("🧠 等待自检...")
+    # print("🧠 等待自检...")
 
-    async for health in drone.telemetry.health():
-        print("Health:", health)
+    # async for health in drone.telemetry.health():
+    #     print("Health:", health)
 
-        if (
-            health.is_gyrometer_calibration_ok and
-            health.is_accelerometer_calibration_ok and
-            health.is_local_position_ok
-        ):
-            print("✅ 自检通过")
-            break
+    #     if (
+    #         health.is_gyrometer_calibration_ok and
+    #         health.is_accelerometer_calibration_ok and
+    #         health.is_local_position_ok
+    #     ):
+    #         print("✅ 自检通过")
+    #         break
 
-        await asyncio.sleep(0.5)
+    #     await asyncio.sleep(0.5)
 
     # ================= PID 参数（增强高度响应，保持水平平稳） =================
     # 水平通道：适中增益，平稳前进
