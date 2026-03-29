@@ -114,12 +114,12 @@ async def run():
             print("✅ 飞控已连接")
             break
 
-    # ================= PID 参数（降低位置增益，提高前馈权重） =================
+    # ================= PID 参数（提高高度响应） =================
     # 水平通道：小增益，避免对光流跳变过度反应
     pid_x = PID(kp=0.15, ki=0.02, kd=0.08, limit=0.5, i_limit=0.2, integral_sep_thresh=0.8)
     pid_y = PID(kp=0.15, ki=0.02, kd=0.08, limit=0.5, i_limit=0.2, integral_sep_thresh=0.8)
-    # 高度通道：依赖气压计，适度增益
-    pid_z = PID(kp=0.6, ki=0.08, kd=0.15, limit=1.0, i_limit=0.4, integral_sep_thresh=0.5)
+    # 高度通道：提高增益和限幅，确保能够爬升
+    pid_z = PID(kp=0.9, ki=0.12, kd=0.2, limit=1.2, i_limit=0.5, integral_sep_thresh=0.5)
     # 偏航通道
     pid_yaw = PID(kp=0.6, ki=0.0, kd=0.03, limit=15, integral_sep_thresh=10)
 
@@ -207,6 +207,27 @@ async def run():
         print("❌ Offboard失败:", e)
         return
 
+    # ================= 起飞前强制离地检测 =================
+    print("✈️ 正在起飞...")
+    takeoff_start_z = current_pos["z"]
+    takeoff_attempts = 0
+    while True:
+        # 发送中等上升速度
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.5, 0))
+        await asyncio.sleep(0.1)
+        # 获取最新高度
+        async for pos in drone.telemetry.position_velocity_ned():
+            current_height = pos.position.down_m
+            break
+        if current_height - takeoff_start_z < -0.3:  # 上升超过 0.3 米
+            print("✅ 已离地，开始轨迹跟踪")
+            break
+        takeoff_attempts += 1
+        if takeoff_attempts > 100:  # 10 秒仍未离地，报错退出
+            print("❌ 起飞失败，无人机未离地，请检查动力或光流数据")
+            await drone.action.land()
+            return
+
     # ================= 获取状态（后台任务） =================
     # 为位置反馈添加低通滤波器
     lpf_x = LowPassFilter(alpha=0.2)
@@ -253,6 +274,11 @@ async def run():
     last_pos_x = current_pos["x"]
     last_pos_y = current_pos["y"]
     last_pos_z = current_pos["z"]
+    jump_recovery_counter = 0  # 跳变后恢复计数器
+    pid_scale = 1.0            # PID 修正系数，跳变时临时降低
+
+    # 打印时间戳控制
+    last_print_t = 0
 
     while True:
 
@@ -268,21 +294,22 @@ async def run():
         delta_z = abs(current_pos["z"] - last_pos_z)
         is_jump = (delta_x > 0.5 or delta_y > 0.5 or delta_z > 0.5)
 
-        # 如果发生跳变，暂时不使用位置误差（仅使用前馈）
         if is_jump:
+            # 发生跳变，暂时使用纯前馈，并降低 PID 权重
             err_x = 0.0
             err_y = 0.0
             err_z = 0.0
-            # 同时重置 PID 积分，避免后续过冲
+            # 重置积分
             pid_x.integral = 0
             pid_y.integral = 0
             pid_z.integral = 0
-            # 更新上一次位置用于下次检测
+            # 设置恢复计数器（持续 1 秒，即 20 个周期）
+            jump_recovery_counter = 20
+            pid_scale = 0.0
+            # 更新上一次位置
             last_pos_x = current_pos["x"]
             last_pos_y = current_pos["y"]
             last_pos_z = current_pos["z"]
-            # 可选：打印跳变提示
-            # print(f"⚠️ 位置跳变被抑制: d=({delta_x:.2f},{delta_y:.2f},{delta_z:.2f})")
         else:
             # 正常情况，计算位置误差
             err_x = target_x - current_pos["x"]
@@ -291,6 +318,12 @@ async def run():
             last_pos_x = current_pos["x"]
             last_pos_y = current_pos["y"]
             last_pos_z = current_pos["z"]
+            # 恢复 PID 修正系数
+            if jump_recovery_counter > 0:
+                jump_recovery_counter -= 1
+                pid_scale = 0.5  # 逐步恢复
+            else:
+                pid_scale = 1.0
 
         err_yaw = target_yaw - current_yaw
 
@@ -298,14 +331,14 @@ async def run():
         ff_vx, ff_vy, ff_vz = get_current_velocity(velocity_profile, t)
 
         # PID 输出（误差控制）
-        vx_pid = pid_x.update(err_x, dt)
-        vy_pid = pid_y.update(err_y, dt)
-        vz_pid = pid_z.update(err_z, dt)
+        vx_pid = pid_x.update(err_x, dt) * pid_scale
+        vy_pid = pid_y.update(err_y, dt) * pid_scale
+        vz_pid = pid_z.update(err_z, dt) * pid_scale
 
         # 最终指令 = 前馈 + PID（前馈占主导）
-        vx = ff_vx + vx_pid * 0.5   # 削弱 PID 修正量
+        vx = ff_vx + vx_pid * 0.5
         vy = ff_vy + vy_pid * 0.5
-        vz = ff_vz + vz_pid * 0.7   # 高度修正稍强一点
+        vz = ff_vz + vz_pid * 0.8   # 高度修正提高权重
 
         # 限幅（防止超出飞行器能力）
         vx = max(min(vx, 1.2), -1.2)
@@ -314,12 +347,13 @@ async def run():
 
         yaw_rate = pid_yaw.update(err_yaw, dt)
 
-        # 打印调试信息（每10个周期打印一次，避免刷屏）
-        if int(t * 20) % 10 == 0:
+        # 每 0.5 秒打印一次调试信息
+        if t - last_print_t >= 0.5:
             print(f"[t={t:.2f}] pos=({current_pos['x']:.2f},{current_pos['y']:.2f},{current_pos['z']:.2f}) "
                   f"err=({err_x:.2f},{err_y:.2f},{err_z:.2f}) "
                   f"ff=({ff_vx:.2f},{ff_vy:.2f},{ff_vz:.2f}) pid=({vx_pid:.2f},{vy_pid:.2f},{vz_pid:.2f}) "
                   f"cmd=({vx:.2f},{vy:.2f},{vz:.2f},{yaw_rate:.2f})")
+            last_print_t = t
 
         try:
             await drone.offboard.set_velocity_ned(
@@ -331,21 +365,22 @@ async def run():
         await asyncio.sleep(dt)
         t += dt
 
-        # 如果当前时间已超过轨迹结束时间，提前退出循环（后续进入降落）
-        if t > last_wp_time + 0.1:   # 加一点余量
+        # 如果当前时间已超过轨迹结束时间，提前退出循环
+        if t > last_wp_time + 0.1:
             break
 
     # ================= 轨迹结束，悬停稳定再降落 =================
     print("🏁 轨迹结束，准备降落...")
 
     # 发送零速度指令，让飞机悬停
-    for _ in range(80):  # 悬停约4秒
+    for _ in range(40):  # 悬停约 2 秒
         await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
         await asyncio.sleep(0.05)
 
-    # 等待水平速度接近零，同时高度变化很小
+    # 等待水平速度接近零，设置超时（最多 5 秒）
     stable_count = 0
-    for _ in range(100):
+    max_wait_cycles = 100  # 5 秒
+    for _ in range(max_wait_cycles):
         async for vel in drone.telemetry.position_velocity_ned():
             vx_curr = vel.velocity.north_m_s
             vy_curr = vel.velocity.east_m_s
@@ -355,17 +390,29 @@ async def run():
             else:
                 stable_count = 0
             break
-        if stable_count >= 15:
+        if stable_count >= 10:
+            print("✅ 速度稳定，开始降落")
             break
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.05)
+    else:
+        print("⚠️ 速度稳定超时，强制降落")
 
-    print("🛬 开始降落...")
-    await drone.action.land()
+    # 获取当前高度，决定是降落还是直接 disarm
+    async for pos in drone.telemetry.position_velocity_ned():
+        current_height = pos.position.down_m
+        break
 
-    async for state in drone.telemetry.landed_state():
-        if state == LandedState.ON_GROUND:
-            print("✅ 已落地")
-            break
+    if current_height < 0.3:
+        print("📌 高度很低，直接 disarm")
+        await drone.action.disarm()
+    else:
+        print("🛬 开始降落...")
+        await drone.action.land()
+
+        async for state in drone.telemetry.landed_state():
+            if state == LandedState.ON_GROUND:
+                print("✅ 已落地")
+                break
 
     print("🧹 清理")
     try:
