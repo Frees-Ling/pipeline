@@ -22,8 +22,8 @@ from mavsdk.telemetry import LandedState
 @dataclass
 class DroneConfig:
     """无人机配置参数"""
-    # connection_string: str = "serial:///dev/cu.usbserial-110:115200"
-    connection_string: str = "udpin://0.0.0.0:14540"
+    connection_string: str = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string: str = "udpin://0.0.0.0:14540"
     csv_filename: str = "simple_mission_v2.csv"
     
     # PID参数
@@ -40,7 +40,7 @@ class DroneConfig:
     pid_yaw_kd: float = 0.1
     
     # 起飞参数
-    takeoff_height: float = 1.0
+    takeoff_height: float = 0.5
     takeoff_timeout: float = 20.0
     takeoff_stuck_threshold: float = 0.3
     takeoff_stuck_time: float = 3.0

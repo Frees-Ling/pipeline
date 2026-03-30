@@ -58,10 +58,10 @@ async def wait_for_altitude(drone, current_state, target_alt, direction="up", ti
         # 激光测距给出的相对高度（向下为正，所以需要取反）
         current_alt = -current_state["z"]
         
-        if direction == "up" and current_alt >= target_alt - 0.1:
+        if direction == "up" and current_alt >= (target_alt + current_alt) - 0.1:
             print(f"   ✅ 到达高度: {current_alt:.2f}m")
             return True
-        if direction == "down" and current_alt <= target_alt + 0.1:
+        if direction == "down" and current_alt <= (target_alt + current_alt) + 0.1:
             print(f"   ✅ 到达高度: {current_alt:.2f}m")
             return True
             
@@ -86,8 +86,8 @@ async def move_by_velocity(drone, current_state, vx, vy, vz, duration):
 
 
 async def run():
-    # connection_string = "serial:///dev/cu.usbserial-110:115200"
-    connection_string = 'udp://:14540'
+    connection_string = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string = 'udp://:14540'
     drone = System()
     joystick = VirtualJoystick()
 
@@ -139,10 +139,10 @@ async def run():
 
     # 直接给上升速度 - 就像你推油门杆
     print("推油门上升...")
-    await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.8, 0))  # -Z是向上
+    await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.3, 0))  # -Z是向上
     
     # 看着高度计，到了1米就停
-    success = await wait_for_altitude(drone, current_state, target_alt=1.0, direction="up")
+    success = await wait_for_altitude(drone, current_state, target_alt=0.5, direction="up")
     if not success:
         print("❌ 起飞失败，降落")
         await drone.action.land()
