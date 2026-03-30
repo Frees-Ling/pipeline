@@ -109,7 +109,8 @@ async def telemetry_updater(drone, current_state, running_flag):
 
 
 async def run():
-    connection_string = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string = "serial:///dev/cu.usbserial-110:115200"
+    connection_string = 'udpin://0.0.0.0:14540'
     drone = System()
 
     print("🔌 连接飞控中...")
