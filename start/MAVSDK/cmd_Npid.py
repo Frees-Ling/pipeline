@@ -13,11 +13,11 @@ class VirtualJoystick:
     """
     def __init__(self):
         self.deadzone = 0.05  # 5cm死区，到达目标附近就认为到了
-        self.slowdown_zone = 0.3  # 30cm减速区，快到目标时慢慢推杆
-        self.max_vx = 1.0  # 前进最大速度 1m/s
-        self.max_vy = 1.0  # 横移最大速度 1m/s  
-        self.max_vz_up = 1.0  # 上升最大速度 1m/s
-        self.max_vz_down = 0.5  # 下降最大速度 0.5m/s（慢点安全）
+        self.slowdown_zone = 0.1  # 30cm减速区，快到目标时慢慢推杆
+        self.max_vx = 0.4  # 前进最大速度 1m/s
+        self.max_vy = 0.4  # 横移最大速度 1m/s  
+        self.max_vz_up = 0.5  # 上升最大速度 1m/s
+        self.max_vz_down = 0.3  # 下降最大速度 0.5m/s（慢点安全）
         
     def get_stick_output(self, error):
         """
@@ -46,7 +46,7 @@ async def telemetry_updater(drone, current_state, running_flag):
         current_state["z"] = pos.position.down_m   # 向下为正（NED惯例）
 
 
-async def wait_for_altitude(drone, current_state, target_alt, direction="up", timeout=15):
+async def wait_for_altitude(drone, current_state, target_alt, direction="up", timeout=6.1):
     """
     等待到达指定高度 - 像你看高度计一样直观
     direction: "up" 或 "down"
@@ -139,14 +139,14 @@ async def run():
 
     # 直接给上升速度 - 就像你推油门杆
     print("推油门上升...")
-    await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.3, 0))  # -Z是向上
+    await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.8, 0))  # -Z是向上
     
     # 看着高度计，到了1米就停
     success = await wait_for_altitude(drone, current_state, target_alt=0.5, direction="up")
-    if not success:
-        print("❌ 起飞失败，降落")
-        await drone.action.land()
-        return
+    # if not success:
+    #     print("❌ 起飞失败，降落")
+    #     await drone.action.land()
+    #     return
 
     # 悬停稳定1秒（像你真机操作，到位后稍微停顿）
     print("悬停稳定...")
