@@ -1,10 +1,3 @@
-"""
-企业级纯光流无人机控制系统
-Enterprise Optical Flow Drone Control System
-Author: AI Assistant
-Features: Detailed logging, Error handling, State machine, Performance monitoring
-"""
-
 import asyncio
 import csv
 import io
@@ -29,7 +22,8 @@ from mavsdk.telemetry import LandedState
 @dataclass
 class DroneConfig:
     """无人机配置参数"""
-    connection_string: str = "serial:///dev/cu.usbserial-110:115200"
+    # connection_string: str = "serial:///dev/cu.usbserial-110:115200"
+    connection_string: str = "udpin://0.0.0.0:14540"
     csv_filename: str = "simple_mission_v2.csv"
     
     # PID参数
@@ -306,8 +300,6 @@ class LowPassFilter:
     
 # ==================== 主控制器类 ====================
 class DroneController:
-    """企业级无人机控制器"""
-    
     def __init__(self, config: DroneConfig):
         self.config = config
         self.drone: Optional[System] = None
@@ -622,15 +614,16 @@ class DroneController:
                 self.velocity_profile[-1][3])
     
     async def execute_mission(self) -> bool:
-        """执行任务"""
+        """执行完整轨迹（包含起飞、飞行、降落全过程）"""
         try:
             self.current_state = FlightState.EXECUTING_MISSION
-            self._log_event(FlightState.EXECUTING_MISSION, "MISSION_START", "开始执行轨迹")
+            self._log_event(FlightState.EXECUTING_MISSION, "MISSION_START", 
+                        f"开始执行完整轨迹，共{len(self.waypoints)}个航点")
             
             # 启动Offboard
             try:
                 await self.drone.offboard.start()
-                self._log_event(FlightState.EXECUTING_MISSION, "OFFBOARD_ON", "Offboard启动")
+                self._log_event(FlightState.EXECUTING_MISSION, "OFFBOARD_ON", "Offboard模式启动")
             except OffboardError as e:
                 self._log_event(FlightState.EXECUTING_MISSION, "OFFBOARD_WARN", str(e))
             
@@ -638,49 +631,73 @@ class DroneController:
             self.pid_x.reset()
             self.pid_y.reset()
             self.pid_z.reset()
+            self.pid_yaw.reset()
             
-            t = 0.0
+            # 获取轨迹时间范围
+            t = 0.0  # 从轨迹起点开始（而不是self.waypoints[0][0]）
             last_wp_time = self.waypoints[-1][0] if self.waypoints else 0
             mission_start = time.time()
             last_log_time = 0
             
+            # 计算轨迹起始偏移（用于坐标映射）
+            first_wp = self.waypoints[0]
+            offset_x = self.telemetry.x - first_wp[1]  # 当前X与轨迹起点X的差
+            offset_y = self.telemetry.y - first_wp[2]  # 当前Y与轨迹起点Y的差
+            
+            self._log_event(FlightState.EXECUTING_MISSION, "OFFSET_APPLIED",
+                        f"坐标偏移: X={offset_x:.2f}, Y={offset_y:.2f}")
+            
             while t <= last_wp_time:
                 loop_start = time.time()
                 
-                # 检查超时
-                if time.time() - mission_start > self.config.flight_timeout:
-                    self._handle_error(ErrorCode.TIMEOUT, "任务超时")
+                # 检查超时（整个轨迹执行时间限制）
+                elapsed_real_time = time.time() - mission_start
+                if elapsed_real_time > self.config.flight_timeout * 2:  # 放宽超时限制
+                    self._handle_error(ErrorCode.TIMEOUT, f"轨迹执行超时: {elapsed_real_time:.1f}s")
                     return False
                 
-                # 获取航点
+                # 获取当前航点（带偏移）
                 wp = self._get_waypoint(t)
                 if wp is None:
                     break
                 
-                target_x, target_y, target_z, target_yaw = wp[1], wp[2], wp[3], wp[4]
+                # 应用坐标偏移（只有XY需要偏移，Z是高度，yaw是角度）
+                target_x = wp[1] + offset_x
+                target_y = wp[2] + offset_y
+                target_z = wp[3]  # 高度直接使用轨迹值（相对高度）
+                target_yaw = wp[4]
+                
+                # 获取速度前馈
                 ff_vx, ff_vy, ff_vz = self._get_velocity(t)
                 
-                # 计算误差
+                # 计算误差（NED坐标系：北东地，down为正，所以目标-当前）
                 err_x = target_x - self.telemetry.x
                 err_y = target_y - self.telemetry.y
-                err_z = target_z - self.telemetry.rel_alt
+                # Z轴：轨迹的pz是相对高度（向上为正），telemetry.z是NED的down（向下为正）
+                # 需要统一：都用相对高度（向上为正）
+                current_alt = self.telemetry.rel_alt  # 相对高度，向上为正
+                err_z = target_z - current_alt
                 
                 # PID计算
                 vx_pos = self.pid_x.update(err_x, self.config.dt)
                 vy_pos = self.pid_y.update(err_y, self.config.dt)
                 vz_pos = self.pid_z.update(err_z, self.config.dt)
                 
-                # 混合控制
+                # 混合控制：前馈 + PID反馈
+                # 水平方向：50%前馈 + 50%反馈
                 vx_cmd = ff_vx * 0.5 + vx_pos * 0.5
                 vy_cmd = ff_vy * 0.5 + vy_pos * 0.5
+                # 垂直方向：30%前馈 + 70%反馈（高度控制更依赖反馈）
                 vz_cmd = ff_vz * 0.3 + vz_pos * 0.7
                 
                 # 限幅
                 vx_cmd = max(min(vx_cmd, self.config.max_horizontal_speed), -self.config.max_horizontal_speed)
                 vy_cmd = max(min(vy_cmd, self.config.max_horizontal_speed), -self.config.max_horizontal_speed)
-                vz_cmd = max(min(vz_cmd, self.config.max_vertical_speed), -self.config.max_vertical_speed)
+                # NED坐标系：vz为正表示向下，但轨迹vz为正表示向上，需要转换
+                # 轨迹vz向上为正 → NED vz向下为正，所以取反
+                vz_cmd_ned = -max(min(vz_cmd, self.config.max_vertical_speed), -self.config.max_vertical_speed)
                 
-                # 偏航控制
+                # 偏航控制（处理±180°跳变）
                 yaw_error = target_yaw - self.telemetry.yaw
                 while yaw_error > 180:
                     yaw_error -= 360
@@ -688,34 +705,78 @@ class DroneController:
                     yaw_error += 360
                 yaw_rate = self.pid_yaw.update(yaw_error, self.config.dt)
                 
-                # 发送指令
+                # 发送速度指令（NED坐标系）
                 await self.drone.offboard.set_velocity_ned(
-                    VelocityNedYaw(vx_cmd, vy_cmd, vz_cmd, yaw_rate)
+                    VelocityNedYaw(vx_cmd, vy_cmd, vz_cmd_ned, yaw_rate)
                 )
                 
                 # 记录数据
                 if self.logger:
                     self.telemetry.timestamp = time.time()
                     self.logger.log_telemetry(self.telemetry)
-                    self.logger.log_control(time.time(), vx_cmd, vy_cmd, vz_cmd, yaw_rate,
-                                          target_x, target_y, target_z, err_x, err_y, err_z)
+                    self.logger.log_control(time.time(), vx_cmd, vy_cmd, vz_cmd_ned, yaw_rate,
+                                        target_x, target_y, target_z, err_x, err_y, err_z)
                     self.logger.log_performance(time.time() - loop_start)
                 
-                # 每2秒记录状态
+                # 状态日志（每2秒）
                 if time.time() - last_log_time >= 2.0:
+                    phase = "起飞" if target_z < 0.9 else ("悬停" if abs(ff_vx) < 0.1 else "飞行")
                     self._log_event(FlightState.EXECUTING_MISSION, "PROGRESS",
-                                  f"t={t:.1f}s, pos=({self.telemetry.x:.2f}, {self.telemetry.y:.2f}, {self.telemetry.rel_alt:.2f})")
+                                f"t={t:.1f}s, {phase}, 高度={current_alt:.2f}m, "
+                                f"目标=({target_x:.1f},{target_y:.1f},{target_z:.1f}), "
+                                f"误差=({err_x:.2f},{err_y:.2f},{err_z:.2f})")
                     last_log_time = time.time()
                 
                 await asyncio.sleep(self.config.dt)
                 t += self.config.dt
             
-            self._log_event(FlightState.EXECUTING_MISSION, "MISSION_COMPLETE", "轨迹完成")
+            # 轨迹执行完毕，等待降落完成
+            self._log_event(FlightState.EXECUTING_MISSION, "TRAJECTORY_DONE", "轨迹执行完毕，等待降落")
+            
+            # 停止Offboard，切换到自动降落
+            try:
+                await self.drone.offboard.stop()
+            except:
+                pass
+            
+            # 调用PX4降落命令确保稳定落地
+            await self._wait_landing_complete()
+            
             return True
             
         except Exception as e:
-            self._handle_error(ErrorCode.UNKNOWN, f"任务异常: {str(e)}")
+            self._handle_error(ErrorCode.UNKNOWN, f"轨迹执行异常: {str(e)}")
             return False
+
+    async def _wait_landing_complete(self):
+        """等待降落完成"""
+        self.current_state = FlightState.LANDING
+        
+        # 发送降落命令
+        try:
+            await self.drone.action.land()
+        except Exception as e:
+            self._log_event(FlightState.LANDING, "LAND_CMD_WARN", str(e))
+        
+        # 等待落地检测
+        landing_start = time.time()
+        while time.time() - landing_start < 30.0:  # 最大等待30秒
+            try:
+                async for state in self.drone.telemetry.landed_state():
+                    if state == LandedState.ON_GROUND:
+                        self.telemetry.is_armed = False
+                        self._log_event(FlightState.LANDING, "LANDED", "已安全落地")
+                        return True
+                    await asyncio.sleep(0.1)
+            except:
+                # 如果高度已经很低，认为已降落
+                if self.telemetry.rel_alt < 0.1:
+                    self._log_event(FlightState.LANDING, "LANDED_BY_ALT", "高度<10cm，判定已落地")
+                    return True
+                await asyncio.sleep(0.5)
+        
+        self._log_event(FlightState.LANDING, "LAND_TIMEOUT", "降落等待超时")
+        return False
     
     async def land(self) -> bool:
         """降落"""
@@ -783,23 +844,21 @@ class DroneController:
                 self.logger.logger.error(f"紧急降落异常: {e}")
     
     async def run(self):
-        """主运行循环"""
         try:
             steps = [
                 (self.initialize, "初始化"),
                 (self.load_mission, "加载任务"),
                 (self.pre_flight_check, "飞行前检查"),
                 (self.arm, "解锁"),
-                (self.takeoff, "起飞"),
-                (lambda: self.hover(2.0), "悬停"),
-                (self.execute_mission, "执行任务"),
-                (self.land, "降落"),
-                (self.disarm, "上锁")
+                # 删除 takeoff 和 hover，轨迹包含完整飞行流程
+                (self.execute_mission, "执行完整轨迹（含起飞-飞行-降落）"),
+                (self.disarm, "上锁")  # 轨迹已包含降落，直接上锁
             ]
             
             for step_func, step_name in steps:
                 if not await step_func():
-                    if step_name in ["起飞", "执行任务"]:
+                    # 只有非降落步骤失败才紧急降落
+                    if step_name != "执行完整轨迹（含起飞-飞行-降落）":
                         await self.emergency_land()
                     return False
             
