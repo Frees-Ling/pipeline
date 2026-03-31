@@ -10,8 +10,13 @@ PX4 起飞控制程序 - 优化版 v6
 from pymavlink import mavutil
 import time
 import sys
+import math
 import argparse
 import threading
+
+# 默认 起飞高度 1 米，前进距离 2 米（NED 北向）
+DEFAULT_TAKEOFF_ALTITUDE = 1.0
+TARGET_FORWARD_DISTANCE = 2.0
 
 
 class MAVLinkTakeoffController:
@@ -30,11 +35,13 @@ class MAVLinkTakeoffController:
         self.master.wait_heartbeat()
         print(f"连接成功！系统: {self.master.target_system}, 组件: {self.master.target_component}")
         
-        # 当前高度缓存
+        # 当前位置缓存（NED）
+        self.current_x = 0.0
+        self.current_y = 0.0
         self.current_altitude = 0.0
         self.altitude_lock = threading.Lock()
         
-        # 启动高度监听线程
+        # 启动高度/位置监听线程
         self.running = True
         self.altitude_thread = threading.Thread(target=self._monitor_altitude, daemon=True)
         self.altitude_thread.start()
@@ -77,12 +84,14 @@ class MAVLinkTakeoffController:
                         self.current_altitude = msg.relative_alt / 1000.0
                     continue
                 
-                # 备用：从 LOCAL_POSITION_NED 获取高度
+                # 备用：从 LOCAL_POSITION_NED 获取位置与高度
                 msg = self.master.recv_match(type='LOCAL_POSITION_NED', 
                                              blocking=True, timeout=0.5)
                 if msg:
                     with self.altitude_lock:
                         # NED 坐标系，z 向上为负
+                        self.current_x = msg.x
+                        self.current_y = msg.y
                         self.current_altitude = -msg.z
             except:
                 pass
@@ -170,6 +179,31 @@ class MAVLinkTakeoffController:
         if self.get_current_altitude() > 0.1:
             return True
         
+        return False
+
+    def is_offboard_active(self):
+        """检查当前是否处于 OFFBOARD 模式（兼容 PX4 自定义模式）。"""
+        msg = self.master.recv_match(type='HEARTBEAT', blocking=True, timeout=1)
+        if not msg:
+            return False
+
+        # PX4习惯上使用 custom_mode=5 作为 OFFBOARD，非数值时也尝试比较
+        mode = getattr(msg, 'custom_mode', None)
+        if mode is not None:
+            if isinstance(mode, str) and mode.upper() == 'OFFBOARD':
+                return True
+            try:
+                if int(mode) == 5:
+                    return True
+                if int(mode) == 6:  # 一些版本的兼容值（例如PX4用6表示OFFBOARD）
+                    return True
+            except Exception:
+                pass
+
+        # 如果模式位显示自动控制，可能已处于飞控控制状态
+        if msg.base_mode & mavutil.mavlink.MAV_MODE_FLAG_AUTO_ENABLED:
+            return True
+
         return False
     
     def arm(self):
@@ -332,178 +366,202 @@ def parse_args():
                         help='悬停时间/秒 (默认: 5)')
     parser.add_argument('--no-hover', action='store_true',
                         help='起飞后直接降落')
-    parser.add_argument('--offboard', action='store_true',
-                        help='使用 OFFBOARD 模式')
+    parser.add_argument('--offboard', dest='offboard', action='store_true', default=True,
+                        help='使用 OFFBOARD 模式（默认开启）')
+    parser.add_argument('--no-offboard', dest='offboard', action='store_false',
+                        help='不使用 OFFBOARD 模式')
     
     return parser.parse_args()
 
 ##################################################################################################
-import math
-import asyncio
+# 这部分由 pymavlink 实现，替换之前的 MAVSDK 依赖
 
-from mavsdk import System
-from mavsdk.offboard import VelocityNedYaw, OffboardError
-from mavsdk.telemetry import LandedState
+def set_velocity_local_ned(controller: MAVLinkTakeoffController, vx: float, vy: float, vz: float):
+    """通过 MAVLink 发送 Local NED 速度指令。"""
+    # 类型掩码：忽略位置、加速度、偏航，只使用速度
+    type_mask = 0b0000111111000111
+    controller.master.mav.set_position_target_local_ned_send(
+        0,
+        controller.master.target_system,
+        controller.master.target_component,
+        mavutil.mavlink.MAV_FRAME_LOCAL_NED,
+        type_mask,
+        0, 0, 0,     # x, y, z (忽略)
+        vx, vy, vz,  # vx, vy, vz
+        0, 0, 0,     # afx, afy, afz (忽略)
+        0, 0         # yaw, yaw_rate (忽略)
+    )
 
-class VirtualJoystick:
-    """
-    虚拟遥控器 - 模拟你手打杆的感觉
-    没有积分，没有微分，只有简单的比例和死区
-    """
-    def __init__(self):
-        self.deadzone = 0.05  # 5cm死区，到达目标附近就认为到了
-        self.slowdown_zone = 0.1  # 30cm减速区，快到目标时慢慢推杆
-        self.max_vx = 0.4  # 前进最大速度 1m/s
-        self.max_vy = 0.4  # 横移最大速度 1m/s  
-        self.max_vz_up = 0.5  # 上升最大速度 1m/s
-        self.max_vz_down = 0.3  # 下降最大速度 0.5m/s（慢点安全）
-        
-    def get_stick_output(self, error):
-        """
-        模拟打杆：误差大->满杆，误差小->轻推，进入死区->回中
-        """
-        if abs(error) < self.deadzone:
-            return 0.0  # 回中
-        
-        # 减速区：线性降低杆量
-        if abs(error) < self.slowdown_zone:
-            ratio = abs(error) / self.slowdown_zone  # 0~1
-            return math.copysign(ratio * 0.3, error)  # 最大30%杆量
-        
-        # 正常区：满杆
-        return math.copysign(1.0, error)
 
-async def telemetry_updater(drone, current_state, running_flag):
-    """光流传感器数据更新 - NED坐标系"""
-    async for pos in drone.telemetry.position_velocity_ned():
-        if not running_flag[0]:
-            break
-        # 光流提供的位置（无GPS，基于光流+激光测距）
-        current_state["x"] = pos.position.north_m  # 北向位移
-        current_state["y"] = pos.position.east_m   # 东向位移
-        current_state["z"] = pos.position.down_m   # 向下为正（NED惯例）
-
-async def forward(start_x, drone, joystick):
-    target_x = start_x + 2.0  # 从起飞点前进2米（北向）
+def run_forward_phase_pymavlink(controller: MAVLinkTakeoffController, joystick):
+    """使用 pymavlink 执行前进阶段。"""
+    # 前进阶段仅发送速度控制，不进行模式切换
+    start_x = controller.current_x
+    target_x = start_x + TARGET_FORWARD_DISTANCE
     print("\n➡️ 阶段2: 前进2米")
     print(f"目标位置: X={target_x:.2f}m")
-    
-    # 启动遥测（光流数据）
-    current_state = {"x": 0.0, "y": 0.0, "z": 0.0}
-    running_flag = [True]
-    telemetry_task = asyncio.create_task(telemetry_updater(drone, current_state, running_flag))
-    await asyncio.sleep(0.5)  # 等光流数据稳定
-    
-    # 简单循环：看位置，给速度，像手动操作
+
     last_print = time.time()
     while True:
-        current_x = current_state["x"]
+        current_x = controller.current_x
         error = target_x - current_x
-        
-        # 到了就停
-        if abs(error) < 0.1:  # 10cm精度
-            print(f"✅ 到达目标: X={current_x:.2f}m")
+
+        if abs(error) < 0.1:
+            print(f"✅ 已到达目标: X={current_x:.2f}m")
             break
-        
-        # 虚拟遥控器逻辑
+
         stick = joystick.get_stick_output(error)
         vx = stick * joystick.max_vx
-        
+
         if time.time() - last_print > 1.0:
             print(f"   位置: {current_x:.2f}m, 误差: {error:.2f}m, 速度: {vx:.2f}m/s")
             last_print = time.time()
-        
-        await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, 0, 0, 0))
-        await asyncio.sleep(0.05)
-    
-##################################################################################################
-async def main():
-    drone = System()
-    joystick = VirtualJoystick()
-    
-    args = parse_args()
-    
-    # 启动遥测（光流数据）
-    current_state = {"x": 0.0, "y": 0.0, "z": 0.0}
-    running_flag = [True]
-    telemetry_task = asyncio.create_task(telemetry_updater(drone, current_state, running_flag))
-    await asyncio.sleep(0.5)  # 等光流数据稳定
 
-    # 记录起飞前的地面位置作为原点
-    start_x = current_state["x"]
-    start_y = current_state["y"]
-    print(f"📍 地面原点: X={start_x:.2f}, Y={start_y:.2f}")
-    
-    print("=" * 60)
+        set_velocity_local_ned(controller, vx, 0, 0)
+        time.sleep(0.05)
+
+    # 在目标点停下
+    for _ in range(20):
+        set_velocity_local_ned(controller, 0, 0, 0)
+        time.sleep(0.05)
+
+
+def run_takeoff_phase(controller: MAVLinkTakeoffController, args):
+    """起飞阶段：解锁、起飞、悬停（可选）。"""
+    controller.arm()
+
+    if args.offboard:
+        print("OFFBOARD 起飞：高度控制 by 速度设定")
+        target = args.altitude
+
+        start_time = time.time()
+        timeout_sec = 30
+        offboard_lost_retries = 0
+
+        while time.time() - start_time < timeout_sec:
+            current_alt = controller.get_current_altitude()
+
+            if not controller.is_armed():
+                print("❌ 失败：解锁异常（未持续保持ARM）。请检查遥控/安全开关。")
+                return False
+
+            if not controller.is_offboard_active():
+                offboard_lost_retries += 1
+                print(f"❌ OFFBOARD 模式丢失 ({offboard_lost_retries}/3)，尝试恢复...")
+                if offboard_lost_retries <= 3:
+                    controller.start_offboard()
+                    time.sleep(1)
+                    continue
+                print("❌ OFFBOARD 恢复失败，放弃起飞")
+                return False
+            else:
+                offboard_lost_retries = 0
+
+            if current_alt >= target - 0.05:
+                print(f"✅ 已达到目标高度: {current_alt:.2f}m")
+                break
+
+            set_velocity_local_ned(controller, 0, 0, -0.4)  # -Z 向上
+            time.sleep(0.1)
+
+        else:
+            print(f"⚠️ OFFBOARD 起飞超时 ({timeout_sec}s)，当前高度 {controller.get_current_altitude():.2f}m")
+            print("  - 可能原因：飞控处于降落/锁定/无GPS定位；或 OFFBOARD 安全开关未允许运行。")
+            print("  - 建议：检查飞控状态，确认状态机在OFFBOARD且已ARM。")
+            return False
+
+        # 停止上升并维持悬停
+        set_velocity_local_ned(controller, 0, 0, 0)
+        time.sleep(1)
+
+        # 再确认高度是否足够
+        final_alt = controller.get_current_altitude()
+        if final_alt < target - 0.05:
+            print(f"⚠️ 仍未达到目标高度，当前高度 {final_alt:.2f}m")
+            return False
+        return True
+
+    else:
+        controller.takeoff(args.altitude)
+        controller.wait_for_altitude(args.altitude, timeout=40)
+        return True
+
+
+def run_landing_phase(controller: MAVLinkTakeoffController):
+    """降落阶段：降落、等待、上锁。"""
+    controller.land()
+    controller.wait_for_landing(timeout=40)
+    controller.disarm()
+
+
+class VirtualJoystick:
+    """虚拟遥控器，供前进阶段使用。"""
+
+    def __init__(self):
+        self.deadzone = 0.05
+        self.slowdown_zone = 0.1
+        self.max_vx = 0.4
+        self.max_vy = 0.4
+        self.max_vz_up = 0.5
+        self.max_vz_down = 0.3
+
+    def get_stick_output(self, error):
+        if abs(error) < self.deadzone:
+            return 0.0
+        if abs(error) < self.slowdown_zone:
+            ratio = abs(error) / self.slowdown_zone
+            return math.copysign(ratio * 0.3, error)
+        return math.copysign(1.0, error)
+
+
+def main():
+    args = parse_args()
+
+    print("============================================================")
     print("PX4 起飞控制程序 - 优化版 v6")
     print(f"端口: {args.port} | 波特率: {args.baud}")
-    print(f"目标高度: {args.altitude} 米 | 悬停时间: {args.duration} 秒")
-    if args.offboard:
-        print("使用 OFFBOARD 模式")
-    print("=" * 60)
-    
+    print(f"目标高度: {args.altitude} m | 悬停时间: {args.duration} s")
+    print("============================================================")
+
     controller = MAVLinkTakeoffController(args.port, args.baud)
-    
+    joystick = VirtualJoystick()
+
     try:
-        # 1. 显示初始高度
-        time.sleep(1)
-        print(f"初始高度: {controller.get_current_altitude():.2f} 米")
-        
-        # 2. 如果使用 OFFBOARD 模式
+        # 若选择 OFFBOARD，则启动一次模式（全程一致）
         if args.offboard:
             controller.start_offboard()
-        else:
-            # 切换到 POSCTL 模式
-            controller.set_mode("OFFBOARD")
-        
-        # 3. 解锁
-        controller.arm()
-        
-        # 4. 起飞
-        controller.takeoff(args.altitude)
-        
-        # 5. 等待到达目标高度
-        controller.wait_for_altitude(args.altitude, timeout=35)
-        
-        # 6. 悬停
-        if not args.no_hover and args.duration > 0:
+
+        # 起飞阶段
+        if not run_takeoff_phase(controller, args):
+            print("❌ 起飞失败，执行安全降落。")
+            run_landing_phase(controller)
+            return
+
+        # if hover allowed, 先悬停
+        if not args.no_hover:
             controller.hover(args.duration)
-        
-        await forward(start_x, drone, joystick)
-        
-        if not args.no_hover and args.duration > 0:
-            controller.hover(args.duration)
-        
-        # 7. 降落
-        controller.land()
-        
-        # 8. 等待降落完成
-        controller.wait_for_landing(timeout=20)
-        
-        # 9. 上锁
-        controller.disarm()
-        
-        print("\n" + "=" * 60)
-        print("✅ 飞行任务完成！")
-        print("=" * 60)
-        
+
+            # 前进阶段（pymavlink）
+            run_forward_phase_pymavlink(controller, joystick)
+
+        # 降落阶段
+        run_landing_phase(controller)
+
     except KeyboardInterrupt:
-        print("\n⚠️ 用户中断，紧急降落...")
-        try:
-            controller.land()
-            time.sleep(5)
-            controller.disarm()
-        except:
-            pass
+        print("\n⚠️ 用户中断，紧急降落")
+        controller.land()
+        controller.wait_for_landing(timeout=20)
+        controller.disarm()
+
     except Exception as e:
-        print(f"\n❌ 错误: {e}")
-        import traceback
-        traceback.print_exc()
+        print(f"❌ 错误: {e}")
+
     finally:
         controller.stop()
         controller.master.close()
         print("连接已关闭")
 
 
-if __name__ == "__main__":
-    asyncio.run(main())
+if __name__ == '__main__':
+    main()
+
