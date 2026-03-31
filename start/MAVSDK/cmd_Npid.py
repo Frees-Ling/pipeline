@@ -6,18 +6,6 @@ from mavsdk.offboard import VelocityNedYaw, OffboardError
 from mavsdk.telemetry import LandedState
 
 
-<<<<<<< HEAD
-async def wait_for_ekf(drone):
-    print("⏳ 等待EKF稳定...")
-    async for health in drone.telemetry.health():
-        if health.is_local_position_ok:
-            print("✅ EKF已就绪")
-            break
-        await asyncio.sleep(0.5)
-
-
-async def telemetry_updater(drone, state, running):
-=======
 class VirtualJoystick:
     """
     虚拟遥控器 - 模拟你手打杆的感觉
@@ -49,18 +37,9 @@ class VirtualJoystick:
 
 async def telemetry_updater(drone, current_state, running_flag):
     """光流传感器数据更新 - NED坐标系"""
->>>>>>> e01e62b0d38d64f370043eb112b188e5219ba3c1
     async for pos in drone.telemetry.position_velocity_ned():
         if not running[0]:
             break
-<<<<<<< HEAD
-        state["x"] = pos.position.north_m
-        state["y"] = pos.position.east_m
-        state["z"] = pos.position.down_m
-
-
-async def run():
-=======
         # 光流提供的位置（无GPS，基于光流+激光测距）
         current_state["x"] = pos.position.north_m  # 北向位移
         current_state["y"] = pos.position.east_m   # 东向位移
@@ -109,7 +88,6 @@ async def move_by_velocity(drone, current_state, vx, vy, vz, duration):
 async def run():
     connection_string = "serial:///dev/cu.usbserial-110:115200"
     # connection_string = 'udp://:14540'
->>>>>>> e01e62b0d38d64f370043eb112b188e5219ba3c1
     drone = System()
 
     print("🔌 连接飞控...")
@@ -167,10 +145,6 @@ async def run():
         print(f"❌ Offboard失败: {e}")
         return
 
-<<<<<<< HEAD
-    # ================= 起飞 =================
-    print("\n📈 起飞")
-=======
     # 直接给上升速度 - 就像你推油门杆
     print("推油门上升...")
     await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, -0.8, 0))  # -Z是向上
@@ -181,7 +155,6 @@ async def run():
     #     print("❌ 起飞失败，降落")
     #     await drone.action.land()
     #     return
->>>>>>> e01e62b0d38d64f370043eb112b188e5219ba3c1
 
     takeoff_start = time.time()
     took_off = False
