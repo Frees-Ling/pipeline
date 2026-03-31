@@ -46,7 +46,7 @@ async def telemetry_updater(drone, current_state, running_flag):
         current_state["z"] = pos.position.down_m   # 向下为正（NED惯例）
 
 
-async def wait_for_altitude(drone, current_state, target_alt, direction="up", timeout=6.1):
+async def wait_for_altitude(drone, current_state, target_alt, direction="up", timeout=5.6):
     """
     等待到达指定高度 - 像你看高度计一样直观
     direction: "up" 或 "down"
@@ -86,7 +86,7 @@ async def move_by_velocity(drone, current_state, vx, vy, vz, duration):
 
 
 async def run():
-    connection_string = "serial:///dev/cu.usbserial-110:115200"
+    connection_string = "serial:///dev/cu.usbserial-130:115200"
     # connection_string = 'udp://:14540'
     drone = System()
     joystick = VirtualJoystick()
@@ -117,7 +117,7 @@ async def run():
     
     # 发送初始setpoint（必须，否则offboard拒绝启动）
     print("发送初始setpoint...")
-    for _ in range(50):
+    for _ in range(100):
         await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
         await asyncio.sleep(0.02)
 
