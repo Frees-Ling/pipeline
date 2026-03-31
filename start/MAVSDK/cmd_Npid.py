@@ -86,7 +86,7 @@ async def move_by_velocity(drone, current_state, vx, vy, vz, duration):
 
 
 async def run():
-    connection_string = "serial:///dev/cu.usbserial-130:115200"
+    connection_string = "serial:///dev/cu.usbserial-110:115200"
     # connection_string = 'udp://:14540'
     drone = System()
     joystick = VirtualJoystick()
@@ -117,7 +117,7 @@ async def run():
     
     # 发送初始setpoint（必须，否则offboard拒绝启动）
     print("发送初始setpoint...")
-    for _ in range(100):
+    for _ in range(50 ):
         await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
         await asyncio.sleep(0.02)
 

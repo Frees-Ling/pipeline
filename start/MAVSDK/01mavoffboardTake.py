@@ -322,11 +322,11 @@ def parse_args():
         description='PX4 起飞控制程序 - 优化版 v6'
     )
     
-    parser.add_argument('-p', '--port', type=str, default='COM3',
+    parser.add_argument('-p', '--port', type=str, default='/dev/cu.usbserial-110',
                         help='串口端口 (默认: COM3)')
-    parser.add_argument('-b', '--baud', type=int, default=57600,
+    parser.add_argument('-b', '--baud', type=int, default=115200,
                         help='波特率 (默认: 57600)')
-    parser.add_argument('-a', '--altitude', type=float, default=2.0,
+    parser.add_argument('-a', '--altitude', type=float, default=1.0,
                         help='起飞高度/米 (默认: 2.0)')
     parser.add_argument('-d', '--duration', type=int, default=5,
                         help='悬停时间/秒 (默认: 5)')
@@ -454,7 +454,7 @@ async def main():
             controller.start_offboard()
         else:
             # 切换到 POSCTL 模式
-            controller.set_mode("POSCTL")
+            controller.set_mode("OFFBOARD")
         
         # 3. 解锁
         controller.arm()
@@ -469,7 +469,7 @@ async def main():
         if not args.no_hover and args.duration > 0:
             controller.hover(args.duration)
         
-        forward(start_x, drone, joystick)
+        await forward(start_x, drone, joystick)
         
         if not args.no_hover and args.duration > 0:
             controller.hover(args.duration)
@@ -506,4 +506,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
