@@ -1,6 +1,6 @@
 import asyncio
+import math
 import time
-import sys
 from mavsdk import System
 from mavsdk.offboard import VelocityNedYaw, OffboardError
 from mavsdk.telemetry import LandedState
@@ -38,7 +38,7 @@ class VirtualJoystick:
 async def telemetry_updater(drone, current_state, running_flag):
     """光流传感器数据更新 - NED坐标系"""
     async for pos in drone.telemetry.position_velocity_ned():
-        if not running[0]:
+        if not running_flag[0]:
             break
         # 光流提供的位置（无GPS，基于光流+激光测距）
         current_state["x"] = pos.position.north_m  # 北向位移
@@ -89,60 +89,52 @@ async def run():
     connection_string = "serial:///dev/cu.usbserial-110:115200"
     # connection_string = 'udp://:14540'
     drone = System()
+    joystick = VirtualJoystick()
 
     print("🔌 连接飞控...")
-    await drone.connect(system_address="udpin://0.0.0.0:14540")
-
-    async for s in drone.core.connection_state():
-        if s.is_connected:
-            print("✅ 已连接")
+    await drone.connect(system_address=connection_string)
+    
+    async for state in drone.core.connection_state():
+        if state.is_connected:
+            print("✅ 飞控已连接")
             break
 
-    await wait_for_ekf(drone)
+    # 启动遥测（光流数据）
+    current_state = {"x": 0.0, "y": 0.0, "z": 0.0}
+    running_flag = [True]
+    telemetry_task = asyncio.create_task(telemetry_updater(drone, current_state, running_flag))
+    await asyncio.sleep(0.5)  # 等光流数据稳定
 
-    state = {"x": 0, "y": 0, "z": 0}
-    running = [True]
-    asyncio.create_task(telemetry_updater(drone, state, running))
+    # 记录起飞前的地面位置作为原点
+    start_x = current_state["x"]
+    start_y = current_state["y"]
+    print(f"📍 地面原点: X={start_x:.2f}, Y={start_y:.2f}")
 
-    await asyncio.sleep(2)
+    # ========== 起飞准备 ==========
+    print("\n" + "="*40)
+    print("🚁 起飞准备")
+    print("="*40)
+    
+    # 发送初始setpoint（必须，否则offboard拒绝启动）
+    print("发送初始setpoint...")
+    for _ in range(50):
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
+        await asyncio.sleep(0.02)
 
-    print(f"📍 原点: {state}")
+    # 解锁
+    print("解锁...")
+    await drone.action.arm()
+    print("✅ 已解锁")
 
-    ctrl = {"vx": 0.0, "vy": 0.0, "vz": 0.0}
-
-    async def send_loop():
-        while True:
-            await drone.offboard.set_velocity_ned(
-                VelocityNedYaw(ctrl["vx"], ctrl["vy"], ctrl["vz"], 0)
-            )
-            await asyncio.sleep(0.05)
-
-    asyncio.create_task(send_loop())
-    await asyncio.sleep(2)
-
-    # ================= 解锁 =================
-    print("🔓 解锁...")
-    armed = False
-    for i in range(5):
-        try:
-            await drone.action.arm()
-            print("✅ 已解锁")
-            armed = True
-            break
-        except Exception as e:
-            print(f"❌ 解锁失败 {i+1}: {e}")
-            await asyncio.sleep(1)
-
-    if not armed:
-        print("❌ 未解锁，退出")
-        return
-
-    # ================= Offboard =================
-    print("🚀 启动Offboard...")
+    # ========== 阶段1: 起飞到1米 ==========
+    print("\n📈 阶段1: 起飞到1米")
+    
+    # 先启动offboard（PX4要求offboard模式下才能用速度控制）
     try:
         await drone.offboard.start()
+        print("✅ Offboard已启动")
     except OffboardError as e:
-        print(f"❌ Offboard失败: {e}")
+        print(f"❌ Offboard启动失败: {e}")
         return
 
     # 直接给上升速度 - 就像你推油门杆
@@ -156,88 +148,86 @@ async def run():
     #     await drone.action.land()
     #     return
 
-    takeoff_start = time.time()
-    took_off = False
-
-    while True:
-        alt = -state["z"]
-
-        if alt > 0.2:
-            took_off = True
-
-        if alt > 1.0:
-            print(f"✅ 到达高度 {alt:.2f}m")
-            break
-
-        if time.time() - takeoff_start > 10:
-            print("❌ 起飞失败（高度没变化）")
-            return
-
-        ctrl["vz"] = -0.6
+    # 悬停稳定1秒（像你真机操作，到位后稍微停顿）
+    print("悬停稳定...")
+    for _ in range(20):
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
         await asyncio.sleep(0.05)
 
-    ctrl["vz"] = 0
-    await asyncio.sleep(2)
-
-    # ================= 前进 =================
-    print("\n➡️ 前进")
-
-    start_x = state["x"]
-    move_start = time.time()
-    moved = False
-
+    # ========== 阶段2: 前进2米 ==========
+    print("\n➡️ 阶段2: 前进2米")
+    
+    target_x = start_x + 2.0  # 从起飞点前进2米（北向）
+    print(f"目标位置: X={target_x:.2f}m")
+    
+    # 简单循环：看位置，给速度，像手动操作
+    last_print = time.time()
     while True:
-        dx = state["x"] - start_x
-
-        if abs(dx) > 0.2:
-            moved = True
-
-        if dx > 2.0:
-            print(f"✅ 前进完成 {dx:.2f}m")
+        current_x = current_state["x"]
+        error = target_x - current_x
+        
+        # 到了就停
+        if abs(error) < 0.1:  # 10cm精度
+            print(f"✅ 到达目标: X={current_x:.2f}m")
             break
-
-        if time.time() - move_start > 15:
-            print("❌ 前进失败（位置没变化）")
-            return
-
-        ctrl["vx"] = 0.6
+        
+        # 虚拟遥控器逻辑
+        stick = joystick.get_stick_output(error)
+        vx = stick * joystick.max_vx
+        
+        if time.time() - last_print > 1.0:
+            print(f"   位置: {current_x:.2f}m, 误差: {error:.2f}m, 速度: {vx:.2f}m/s")
+            last_print = time.time()
+        
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, 0, 0, 0))
         await asyncio.sleep(0.05)
 
-    ctrl["vx"] = 0
-    await asyncio.sleep(2)
-
-    # ================= 降落 =================
-    print("\n🛬 降落")
-
-    while True:
-        alt = -state["z"]
-
-        if alt < 0.2:
-            print("✅ 接近地面")
-            break
-
-        ctrl["vz"] = 0.3
+    # 悬停稳定
+    print("悬停稳定...")
+    for _ in range(20):
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
         await asyncio.sleep(0.05)
 
-    ctrl["vz"] = 0
+    # ========== 阶段3: 降落 ==========
+    print("\n🛬 阶段3: 降落")
+    
+    # 直接给下降速度
+    print("拉油门下降...")
+    await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0.5, 0))  # +Z是向下
+    
+    # 看到高度低于0.3米就进入最终着陆
+    success = await wait_for_altitude(drone, current_state, target_alt=0.3, direction="down")
+    
+    # 最终缓慢下降
+    print("最终着陆...")
+    for _ in range(40):  # 2秒缓慢下降
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0.2, 0))
+        await asyncio.sleep(0.05)
 
-    print("执行 land()")
+    # 停止offboard，切回自动降落
+    try:
+        await drone.offboard.stop()
+        print("✅ Offboard已停止")
+    except:
+        pass
+    
+    print("执行自动降落...")
     await drone.action.land()
 
-    async for l in drone.telemetry.landed_state():
-        if l == LandedState.ON_GROUND:
+    # 等待落地
+    async for state in drone.telemetry.landed_state():
+        if state == LandedState.ON_GROUND:
             print("✅ 已落地")
             break
+        await asyncio.sleep(0.1)
 
     await drone.action.disarm()
-    running[0] = False
-
-    print("\n🎉 完成！")
+    running_flag[0] = False
+    
+    print("\n🎉 任务完成！")
+    print(f"   起飞点: ({start_x:.2f}, {start_y:.2f})")
+    print(f"   结束点: ({current_state['x']:.2f}, {current_state['y']:.2f})")
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(run())
-    except KeyboardInterrupt:
-        print("中断退出")
-        sys.exit(0)
+    asyncio.run(run())
