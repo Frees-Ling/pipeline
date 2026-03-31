@@ -52,7 +52,7 @@ async def wait_for_altitude(drone, current_state, target_alt, direction="up", ti
     direction: "up" 或 "down"
     """
     print(f"   等待高度{'上升' if direction == 'up' else '下降'}到 {target_alt}m...")
-    start = time.time()
+    start = time.time() #1
     
     while time.time() - start < timeout:
         # 激光测距给出的相对高度（向下为正，所以需要取反）
