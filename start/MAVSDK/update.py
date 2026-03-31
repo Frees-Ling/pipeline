@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PX4 takeoff control using MAVSDK - 增强版"""
+"""PX4 takeoff control using MAVSDK - 修复版"""
 
 import asyncio
 import math
@@ -43,10 +43,6 @@ class ColorFormatter:
         return f"{cls.BOLD}{cls.CYAN}▶ {text}{cls.END}"
     
     @classmethod
-    def metric(cls, name, value, unit=""):
-        return f"{cls.CYAN}{name}:{cls.END} {cls.BOLD}{value:.2f}{cls.END} {unit}"
-    
-    @classmethod
     def status_box(cls, title, content_lines):
         width = 60
         lines = [f"{cls.CYAN}┌{'─' * (width-2)}┐{cls.END}"]
@@ -87,7 +83,6 @@ class DroneMonitor:
         }
     
     def update(self, position, velocity, battery):
-        """更新统计数据"""
         current_alt = -position['z']
         if current_alt > self.stats['max_altitude']:
             self.stats['max_altitude'] = current_alt
@@ -120,16 +115,10 @@ class DroneMonitor:
         if not self.stats['velocity_samples']:
             return 0.0
         return sum(self.stats['velocity_samples']) / len(self.stats['velocity_samples'])
-    
-    def get_battery_trend(self):
-        if len(self.stats['battery_samples']) < 2:
-            return 0.0
-        return self.stats['battery_samples'][-1] - self.stats['battery_samples'][0]
 
 
 async def telemetry_updater(drone, current_state, current_velocity, battery_state, health_state, flight_mode, gps_info, running_flag, monitor):
     """增强版遥测数据更新器"""
-    tasks = []
     
     async def position_task():
         async for pos in drone.telemetry.position_velocity_ned():
@@ -155,7 +144,6 @@ async def telemetry_updater(drone, current_state, current_velocity, battery_stat
             battery_state['remaining'] = bat.remaining_percent
             battery_state['voltage'] = bat.voltage_v
             battery_state['current'] = bat.current_battery_a
-            battery_state['temperature'] = getattr(bat, 'temperature_degc', None)
     
     async def health_task():
         async for health in drone.telemetry.health():
@@ -165,10 +153,7 @@ async def telemetry_updater(drone, current_state, current_velocity, battery_stat
             health_state['gyro_calibration_ok'] = health.gyro_calibration_ok
             health_state['accel_calibration_ok'] = health.accelerometer_calibration_ok
             health_state['mag_calibration_ok'] = health.magnetometer_calibration_ok
-            health_state['level_calibration_ok'] = health.level_calibration_ok
             health_state['local_position_ok'] = health.local_position_ok
-            health_state['global_position_ok'] = health.global_position_ok
-            health_state['home_position_ok'] = health.home_position_ok
     
     async def flight_mode_task():
         async for mode in drone.telemetry.flight_mode():
@@ -192,7 +177,6 @@ async def telemetry_updater(drone, current_state, current_velocity, battery_stat
         asyncio.create_task(gps_task())
     ]
     
-    # 定期更新监视器
     async def monitor_updater():
         while running_flag[0]:
             monitor.update(current_state, current_velocity, battery_state)
@@ -250,11 +234,8 @@ def print_health_status(health):
         ("陀螺仪校准", health.get('gyro_calibration_ok', False)),
         ("加速度计校准", health.get('accel_calibration_ok', False)),
         ("磁力计校准", health.get('mag_calibration_ok', False)),
-        ("水平校准", health.get('level_calibration_ok', False)),
         ("本地定位", health.get('local_position_ok', False)),
-        ("全球定位", health.get('global_position_ok', False)),
-        (" home点设置", health.get('home_position_ok', False)),
-        ("可解锁状态", health.get('is_armable', False))
+        ("可解锁", health.get('is_armable', False))
     ]
     
     lines = []
@@ -266,76 +247,162 @@ def print_health_status(health):
     print(ColorFormatter.status_box("系统健康检查", lines))
 
 
-def print_gps_status(gps):
-    """打印GPS状态"""
-    sats = gps.get('num_satellites', 0)
-    fix = gps.get('fix_type', 'Unknown')
-    
-    if sats >= 8:
-        quality = ColorFormatter.success("优秀")
-    elif sats >= 5:
-        quality = ColorFormatter.warning("一般")
-    else:
-        quality = ColorFormatter.error("较差")
-    
-    lines = [
-        f"{ColorFormatter.CYAN}卫星数:{ColorFormatter.END} {sats} {quality}",
-        f"{ColorFormatter.CYAN}定位类型:{ColorFormatter.END} {fix}"
-    ]
-    print(ColorFormatter.status_box("GPS状态", lines))
-
-
-def print_flight_stats(monitor):
-    """打印飞行统计"""
-    lines = [
-        f"{ColorFormatter.CYAN}飞行时间:{ColorFormatter.END} {monitor.get_flight_time():.1f}s",
-        f"{ColorFormatter.CYAN}最大高度:{ColorFormatter.END} {monitor.stats['max_altitude']:.2f}m",
-        f"{ColorFormatter.CYAN}最大速度:{ColorFormatter.END} {monitor.stats['max_speed']:.2f}m/s",
-        f"{ColorFormatter.CYAN}平均速度:{ColorFormatter.END} {monitor.get_avg_speed():.2f}m/s",
-        f"{ColorFormatter.CYAN}飞行距离:{ColorFormatter.END} {monitor.stats['total_distance']:.2f}m"
-    ]
-    print(ColorFormatter.status_box("飞行统计", lines))
-
-
-async def wait_for_altitude(current_state, target_alt, direction='up', timeout=15, monitor=None):
-    """等待达到目标高度"""
+async def wait_for_altitude_controlled(drone, current_state, current_velocity, target_alt, direction='up', timeout=15, monitor=None):
+    """
+    带主动控制的高度等待 - 关键修复：
+    1. PD控制防止过冲
+    2. 到达后主动制动
+    3. 速度接近0才确认完成
+    """
     print_status_header(f"高度控制: 目标 {target_alt}m [{direction}]")
+    
+    # PD控制参数
+    kp = 0.8  # 比例增益
+    kd = 0.5  # 微分增益（阻尼，防止过冲的关键）
+    max_vz = 0.8  # 最大垂直速度
+    
     start = time.time()
     last_print = 0
+    reached_time = None
+    brake_phase = False
     
     while time.time() - start < timeout:
         current_alt = -current_state['z']
-        error = abs(target_alt - current_alt)
-        elapsed = time.time() - start
+        current_vz = -current_velocity['vz']  # 转换为UP为正
         
-        # 每秒打印一次进度
-        if time.time() - last_print > 1.0:
+        error = target_alt - current_alt
+        
+        # 判断是否到达（高度接近且速度很小）
+        height_ok = abs(error) < 0.1
+        velocity_ok = abs(current_vz) < 0.15
+        
+        if height_ok and velocity_ok and not brake_phase:
+            reached_time = time.time()
+            brake_phase = True
+            print(f"\n{ColorFormatter.success('目标高度已达成! 执行制动锁定...')}")
+        
+        # 制动阶段：主动抑制速度
+        if brake_phase:
+            # 发反向速度抵消惯性，然后保持
+            brake_gain = 0.3
+            vx = -current_velocity['vx'] * brake_gain
+            vy = -current_velocity['vy'] * brake_gain
+            vz = -current_velocity['vz'] * brake_gain  # 抵消垂直速度
+            
+            await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, vy, vz, 0))
+            
+            # 检查是否稳定
+            speed = math.sqrt(current_velocity['vx']**2 + current_velocity['vy']**2 + current_velocity['vz']**2)
+            if speed < 0.1:
+                print(f"{ColorFormatter.success('无人机已稳定锁定')}")
+                return True
+            
+            if time.time() - reached_time > 3.0:
+                print(f"{ColorFormatter.warning('制动超时，但已接近目标')}")
+                return True
+            
+            await asyncio.sleep(0.05)
+            continue
+        
+        # 正常PD控制阶段
+        # P项：根据误差计算目标速度
+        target_vz_speed = kp * error
+        
+        # D项：速度阻尼（防止过冲的关键）
+        if direction == 'up' and error < 0.5:  # 接近目标时加强阻尼
+            damping = kd * max(0, current_vz)
+            target_vz_speed -= damping
+        elif direction == 'down' and error > -0.5:
+            damping = kd * abs(min(0, current_vz))
+            target_vz_speed += damping
+        
+        # 限制速度
+        target_vz_speed = max(-max_vz, min(max_vz, target_vz_speed))
+        
+        # 转换为NED坐标（UP为负）
+        vz_cmd = -target_vz_speed
+        
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, vz_cmd, 0))
+        
+        # 状态输出
+        if time.time() - last_print > 0.5:
             bar_width = 30
             if direction == 'up':
                 progress = min(current_alt / target_alt, 1.0) if target_alt > 0 else 1.0
             else:
-                progress = 1.0 - min(current_alt / target_alt, 1.0) if target_alt > 0 else 1.0
+                progress = 1.0
             
             filled = int(bar_width * progress)
             bar = f"{'█' * filled}{'░' * (bar_width - filled)}"
             
             print(f"\r  {ColorFormatter.CYAN}高度:{ColorFormatter.END} {current_alt:5.2f}m "
                   f"{ColorFormatter.CYAN}误差:{ColorFormatter.END} {error:5.2f}m "
-                  f"{ColorFormatter.CYAN}时间:{ColorFormatter.END} {elapsed:5.1f}s "
+                  f"{ColorFormatter.CYAN}速度:{ColorFormatter.END} {current_vz:5.2f}m/s "
                   f"[{bar}] {progress*100:5.1f}%", end='', flush=True)
             last_print = time.time()
         
-        if direction == 'up' and current_alt >= target_alt - 0.05:
-            print(f"\n{ColorFormatter.success('目标高度已达成!')}")
-            return True
-        if direction == 'down' and current_alt <= target_alt + 0.05:
-            print(f"\n{ColorFormatter.success('目标高度已达成!')}")
-            return True
+        await asyncio.sleep(0.05)
+    
+    print(f"\n{ColorFormatter.warning('高度控制超时')}")
+    return False
+
+
+async def hover_precise(drone, current_state, current_velocity, duration, description="精确悬停"):
+    """
+    精确悬停控制 - 主动位置保持
+    不是简单的发0速度，而是根据位置误差主动修正
+    """
+    print_status_header(f"任务阶段: {description}")
+    print(f"  {ColorFormatter.info('启动位置保持控制（主动抑制漂移）...')}")
+    
+    # 记录悬停目标位置
+    target_x = current_state['x']
+    target_y = current_state['y']
+    target_z = current_state['z']
+    
+    # 悬停PD参数
+    kp = 0.3  # 位置比例
+    kd = 0.2  # 速度阻尼
+    
+    start = time.time()
+    last_print = 0
+    
+    while time.time() - start < duration:
+        elapsed = time.time() - start
+        remaining = duration - elapsed
+        
+        # 计算位置误差
+        err_x = target_x - current_state['x']
+        err_y = target_y - current_state['y']
+        err_z = target_z - current_state['z']
+        
+        # PD控制：速度 = P*误差 - D*当前速度
+        vx = kp * err_x - kd * current_velocity['vx']
+        vy = kp * err_y - kd * current_velocity['vy']
+        vz = kp * err_z - kd * current_velocity['vz']
+        
+        # 限制速度
+        max_v = 0.3
+        vx = max(-max_v, min(max_v, vx))
+        vy = max(-max_v, min(max_v, vy))
+        vz = max(-max_v, min(max_v, vz))
+        
+        await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, vy, vz, 0))
+        
+        # 状态输出
+        if time.time() - last_print > 1.0:
+            alt = -current_state['z']
+            drift_xy = math.sqrt(err_x**2 + err_y**2)
+            drift_z = abs(err_z)
+            print(f"  {ColorFormatter.CYAN}高度:{ColorFormatter.END} {alt:5.2f}m "
+                  f"{ColorFormatter.CYAN}水平漂移:{ColorFormatter.END} {drift_xy:5.2f}m "
+                  f"{ColorFormatter.CYAN}垂直漂移:{ColorFormatter.END} {drift_z:5.2f}m "
+                  f"{ColorFormatter.CYAN}剩余:{ColorFormatter.END} {remaining:5.1f}s")
+            last_print = time.time()
         
         await asyncio.sleep(0.05)
     
-    print(f"\n{ColorFormatter.warning('高度等待超时')}")
-    return False
+    print(f"  {ColorFormatter.success('悬停完成')}")
 
 
 async def move_by_velocity(drone, vx, vy, vz, duration, current_state, current_velocity, description=""):
@@ -353,7 +420,6 @@ async def move_by_velocity(drone, vx, vy, vz, duration, current_state, current_v
         
         await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, vy, vz, 0))
         
-        # 每0.5秒打印一次状态
         if time.time() - last_print > 0.5:
             speed = math.sqrt(current_velocity['vx']**2 + current_velocity['vy']**2 + current_velocity['vz']**2)
             print(f"\r  {ColorFormatter.CYAN}实际速度:{ColorFormatter.END} {speed:.2f}m/s "
@@ -369,19 +435,13 @@ async def pre_flight_check(drone, health_state, battery_state, gps_info):
     """飞行前检查"""
     print_status_header("飞行前检查")
     
-    # 等待数据更新
     print("  等待传感器数据...")
     await asyncio.sleep(2)
     
-    # 打印各项状态
     print_health_status(health_state)
     await asyncio.sleep(0.5)
     print_battery_status(battery_state)
-    await asyncio.sleep(0.5)
-    print_gps_status(gps_info)
-    await asyncio.sleep(0.5)
     
-    # 检查是否可飞行
     checks = [
         ("电池电量", battery_state.get('remaining', 0) > 20),
         ("传感器校准", all([
@@ -390,7 +450,6 @@ async def pre_flight_check(drone, health_state, battery_state, gps_info):
             health_state.get('mag_calibration_ok', False)
         ])),
         ("定位系统", health_state.get('local_position_ok', False)),
-        ("GPS信号", gps_info.get('num_satellites', 0) >= 5),
         ("可解锁", health_state.get('is_armable', False))
     ]
     
@@ -417,9 +476,10 @@ async def run():
     joystick = VirtualJoystick()
     monitor = DroneMonitor()
     
-    print_status_header("PX4 无人机控制系统启动")
+    print_status_header("PX4 无人机控制系统启动 [修复版]")
     print(f"{ColorFormatter.CYAN}连接字符串:{ColorFormatter.END} {connection_string}")
     print(f"{ColorFormatter.CYAN}启动时间:{ColorFormatter.END} {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"{ColorFormatter.YELLOW}修复内容:{ColorFormatter.END} 1)PD控制防过冲 2)主动制动 3)精确悬停保持")
     
     # 连接飞控
     print(f"\n{ColorFormatter.header('正在连接飞控...')}")
@@ -433,7 +493,7 @@ async def run():
     # 初始化状态变量
     current_state = {'x': 0.0, 'y': 0.0, 'z': 0.0, 'timestamp': 0}
     current_velocity = {'vx': 0.0, 'vy': 0.0, 'vz': 0.0}
-    battery_state = {'remaining': 0.0, 'voltage': 0.0, 'current': 0.0, 'temperature': None}
+    battery_state = {'remaining': 0.0, 'voltage': 0.0, 'current': 0.0}
     health_state = {}
     flight_mode = {'mode': 'Unknown'}
     gps_info = {'num_satellites': 0, 'fix_type': 'Unknown'}
@@ -473,31 +533,21 @@ async def run():
     print_position_status(current_state, current_velocity, flight_mode)
     print_battery_status(battery_state)
     
-    # 起飞到1米
+    # ========== 起飞序列 ==========
     print_status_header("任务阶段: 起飞")
-    await move_by_velocity(drone, 0, 0, -0.8, 6, current_state, current_velocity, "垂直起飞")
-    await wait_for_altitude(current_state, 1.0, 'up', 20, monitor)
     
-    # 悬停
-    print_status_header("任务阶段: 悬停")
-    print(f"  {ColorFormatter.info('保持悬停状态...')}")
-    hover_start = time.time()
-    last_status_print = 0
+    # 阶段1: 快速上升到接近目标
+    print(f"  {ColorFormatter.info('阶段1: 快速上升...')}")
+    await move_by_velocity(drone, 0, 0, -0.6, 2, current_state, current_velocity, "加速上升")
     
-    for _ in range(100):  # 5秒悬停
-        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
-        
-        if time.time() - last_status_print > 1.0:
-            alt = -current_state['z']
-            print(f"  {ColorFormatter.CYAN}悬停高度:{ColorFormatter.END} {alt:.2f}m "
-                  f"{ColorFormatter.CYAN}时间:{ColorFormatter.END} {time.time()-hover_start:.1f}s")
-            last_status_print = time.time()
-        
-        await asyncio.sleep(0.05)
+    # 阶段2: PD控制精确到目标高度（关键修复）
+    print(f"  {ColorFormatter.info('阶段2: PD控制精确高度...')}")
+    await wait_for_altitude_controlled(drone, current_state, current_velocity, 1.0, 'up', 20, monitor)
     
-    print(f"  {ColorFormatter.success('悬停完成')}")
+    # 阶段3: 精确悬停稳定
+    await hover_precise(drone, current_state, current_velocity, 3.0, "起飞后稳定")
     
-    # 前进2米
+    # ========== 前进任务 ==========
     print_status_header("任务阶段: 前进")
     target_x = current_state['x'] + 2.0
     print(f"  目标位置: X={target_x:.2f}m (当前: {current_state['x']:.2f}m)")
@@ -515,7 +565,6 @@ async def run():
         
         vx = joystick.get_stick_output(error) * joystick.max_vx
         
-        # 状态输出
         if time.time() - last_print > 0.5:
             progress = (2.0 - error) / 2.0 * 100
             speed = math.sqrt(current_velocity['vx']**2 + current_velocity['vy']**2)
@@ -528,26 +577,29 @@ async def run():
         await drone.offboard.set_velocity_ned(VelocityNedYaw(vx, 0, 0, 0))
         await asyncio.sleep(0.05)
         
-        # 超时检查
         if time.time() - control_start > 30:
             print(f"\n  {ColorFormatter.warning('前进控制超时')}")
             break
     
-    # 悬停
-    print_status_header("任务阶段: 悬停")
-    print(f"  {ColorFormatter.info('位置保持...')}")
-    for i in range(40):
-        await drone.offboard.set_velocity_ned(VelocityNedYaw(0, 0, 0, 0))
-        if i % 10 == 0:
-            print(f"    悬停中... {i/40*100:.0f}%")
-        await asyncio.sleep(0.05)
+    # 精确悬停
+    await hover_precise(drone, current_state, current_velocity, 2.0, "前进后稳定")
     
-    # 降落
+    # ========== 降落序列 ==========
     print_status_header("任务阶段: 降落")
-    await move_by_velocity(drone, 0, 0, 0.5, 6, current_state, current_velocity, "垂直降落")
-    await wait_for_altitude(current_state, 0.3, 'down', 20, monitor)
     
-    # 停止Offboard
+    # 阶段1: 缓慢下降
+    print(f"  {ColorFormatter.info('阶段1: 缓慢下降...')}")
+    await move_by_velocity(drone, 0, 0, 0.3, 3, current_state, current_velocity, "下降中")
+    
+    # 阶段2: PD控制精确到接近地面
+    print(f"  {ColorFormatter.info('阶段2: PD控制接近地面...')}")
+    await wait_for_altitude_controlled(drone, current_state, current_velocity, 0.3, 'down', 15, monitor)
+    
+    # 阶段3: 最终着陆
+    print(f"  {ColorFormatter.info('阶段3: 最终着陆...')}")
+    await move_by_velocity(drone, 0, 0, 0.2, 2, current_state, current_velocity, "着陆")
+    
+    # ========== 任务结束 ==========
     print_status_header("任务结束")
     print(f"  {ColorFormatter.info('停止Offboard模式...')}")
     try:
@@ -556,11 +608,9 @@ async def run():
     except OffboardError as e:
         print(f"  {ColorFormatter.warning(f'停止Offboard时出错: {e}')}")
     
-    # 降落指令
     print(f"  {ColorFormatter.info('发送降落指令...')}")
     await drone.action.land()
     
-    # 等待降落完成
     print(f"  {ColorFormatter.info('等待降落完成...')}")
     async for state in drone.telemetry.landed_state():
         if state == LandedState.ON_GROUND:
@@ -568,7 +618,6 @@ async def run():
             break
         await asyncio.sleep(0.1)
     
-    # 锁定
     print(f"  {ColorFormatter.info('锁定无人机...')}")
     await drone.action.disarm()
     print(f"  {ColorFormatter.success('无人机已锁定')}")
@@ -579,7 +628,14 @@ async def run():
     
     # 打印最终统计
     print_status_header("飞行报告")
-    print_flight_stats(monitor)
+    lines = [
+        f"{ColorFormatter.CYAN}飞行时间:{ColorFormatter.END} {monitor.get_flight_time():.1f}s",
+        f"{ColorFormatter.CYAN}最大高度:{ColorFormatter.END} {monitor.stats['max_altitude']:.2f}m",
+        f"{ColorFormatter.CYAN}最大速度:{ColorFormatter.END} {monitor.stats['max_speed']:.2f}m/s",
+        f"{ColorFormatter.CYAN}平均速度:{ColorFormatter.END} {monitor.get_avg_speed():.2f}m/s",
+        f"{ColorFormatter.CYAN}飞行距离:{ColorFormatter.END} {monitor.stats['total_distance']:.2f}m"
+    ]
+    print(ColorFormatter.status_box("飞行统计", lines))
     print_position_status(current_state, current_velocity, flight_mode)
     print_battery_status(battery_state)
     
