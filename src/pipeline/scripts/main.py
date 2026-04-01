@@ -1,218 +1,258 @@
-#!/usr/bin/env python3
-"""
-外接相机使用 topic `/usb_cam/image_raw`，光流使用 `/mavros/px4flow/optical_flow_rad`。
-"""
-
-import os
-import rospy
-import yaml # type: ignore
+#! /usr/bin/env python3
 import math
-import threading
-from threading import Lock
+import asyncio
 
-from mavros_msgs.msg import State
-from mavros_msgs.msg import PositionTarget
-from mavros_msgs.msg import StatusText
-from mavros_msgs.srv import SetMode, CommandBool
+from mavsdk import System
+from mavsdk.offboard import OffboardError, PositionNedYaw
 
-from geometry_msgs.msg import PoseStamped
-from sensor_msgs.msg import Image
-# optical_flow topics may use mavros_msgs/OpticalFlowRad
-try:
-    from mavros_msgs.msg import OpticalFlowRad
-except ImportError:
-    OpticalFlowRad = None
-
-from smach import StateMachine
-
-from states import TakeOff, Forward, Land
-from core.drone import Drone
-from utils.err_cb import Error_log
-from utils.PID import PID
-
-class HardwareInterface:
-    # 外接硬件接口
-    def __init__(self):
-        self.camera_image = None
-        self.motion_flow = None
-        self.lock = Lock()
-        self.camera_ready = False
-        self.flow_ready = False
-
-        self.camera_sub = rospy.Subscriber(
-            '/usb_cam/image_raw', Image, self.camera_cb, queue_size=1, buff_size=2**24
-        )
-        if OpticalFlowRad is not None:
-            self.flow_sub = rospy.Subscriber(
-                '/mavros/px4flow/optical_flow_rad', OpticalFlowRad, self.flow_cb, queue_size=5
-            )
-        self.status_sub = rospy.Subscriber(
-            '/mavros/statustext/recv', StatusText, Error_log.handle_statustext, queue_size=5
-        )
-
-    def camera_cb(self, msg):
-        with self.lock:
-            self.camera_image = msg
-            self.camera_ready = True
-        rospy.logdebug('[HW] USB_CAM image frame received')
-
-    def flow_cb(self, msg):
-        with self.lock:
-            self.motion_flow = msg
-            self.flow_ready = True
-        rospy.logdebug('[HW] Optical flow frame received')
-
-    def check_health(self):
-        with self.lock:
-            return self.camera_ready, self.flow_ready
-
-def safe_load_yaml(file_path):
-    if not os.path.isfile(file_path):
-        rospy.logerr('[CONFIG] 配置文件不存在: %s', file_path)
-        raise FileNotFoundError(file_path)
-    with open(file_path, 'r') as f:
-        params = yaml.safe_load(f)
-        rospy.loginfo('[CONFIG] 参数加载成功: %s', file_path)
-        return params
-
-
-def init_pid_from_config(pid_cfg):
-    pid_x = PID(**pid_cfg.get('x', {}))
-    pid_y = PID(**pid_cfg.get('y', {}))
-    pid_z = PID(**pid_cfg.get('z', {}))
-    rospy.loginfo('[PID] 初始化 PID (x,y,z): %s %s %s', pid_cfg['x'], pid_cfg['y'], pid_cfg['z'])
-    return pid_x, pid_y, pid_z
-
-
-def wait_for_connection(drone, timeout=30.0):
-    start_ts = rospy.Time.now()
-    rate = rospy.Rate(5)
-    while not rospy.is_shutdown():
-        if drone.state.connected and drone.init_ok:
-            rospy.loginfo('[MAVROS] 已连接且获取到了初始位置')
-            return True
-        if (rospy.Time.now() - start_ts).to_sec() > timeout:
-            rospy.logwarn('[MAVROS] 等待连接超时 %ds，当前 state=%s', timeout, drone.state)
-            return False
-        rospy.loginfo_throttle(2, '[MAVROS] 等待连接：%s, 初始位置=%s', drone.state.connected, drone.init_ok)
-        rate.sleep()
-    return False
-
-
-def set_mode_and_arm(set_mode_client, arming_client, mode='OFFBOARD'):
-    try:
-        set_mode_resp = set_mode_client(0, mode)
-        if not set_mode_resp.mode_sent:
-            rospy.logerr('[ARM] 模式切换失败：%s', mode)
-            return False
-        rospy.loginfo('[ARM] 模式已切换为 %s', mode)
-    except rospy.ServiceException as e:
-        rospy.logerr('[ARM] 模式切换服务错误：%s', e)
-        return False
-
-    try:
-        arm_resp = arming_client(True)
-        if not arm_resp.success:
-            rospy.logerr('[ARM] 解锁失败')
-            return False
-        rospy.loginfo('[ARM] 解锁成功')
-        return True
-    except rospy.ServiceException as e:
-        rospy.logerr('[ARM] 解锁服务错误：%s', e)
-        return False
-
-
-def main():
-    # 节点初始化
-    rospy.init_node('pipeline_control_node', anonymous=False)
-    rospy.loginfo('pipeline_control_node 启动')
-
-    # 读取配置文件（可通过 rosparam ~config_yaml 覆盖）
-    node_dir = os.path.dirname(os.path.realpath(__file__))
-    config_file = rospy.get_param('~config_yaml', os.path.join(node_dir, 'config/config.yaml'))
-
-    params = safe_load_yaml(config_file)
-    takeoff_altitude = float(params.get('takeoff_altitude', 1.0))
-    allow_error = float(params.get('allow_error', 0.2))
-    forward_distance = float(params.get('forward_distance', 2.0))
-    mode = str(params.get('mode', 'OFFBOARD'))
-
-    # PID 控制器参数（当前状态机没有直接使用，作为扩展准备）
-    pid_controller = init_pid_from_config(params.get('pid', {}))
-
-    # 硬件面向接口，用于日志和健康监测（USB_CAM/光流/错误消息）
-    hw = HardwareInterface()
-
-    # 主控制器：核心的 Drone 类在 core/drone.py 中，封装了状态和位置数据
-    drone = Drone()
-
-    rospy.wait_for_service('mavros/set_mode', timeout=10)
-    rospy.wait_for_service('mavros/cmd/arming', timeout=10)
-    set_mode_client = rospy.ServiceProxy('mavros/set_mode', SetMode)
-    arming_client = rospy.ServiceProxy('mavros/cmd/arming', CommandBool)
-
-    if not wait_for_connection(drone, timeout=40):
-        rospy.logerr('[STARTUP] MAVROS 连接失败, 退出')
-        return
-
-    # 悬空安全点先输出几次 setpoint 保证 Flight Stack 可以进入 OFFBOARD
-    rate = rospy.Rate(20)
-    for i in range(50):
-        if rospy.is_shutdown():
-            return
-        drone.send_position(drone.init_pose.pose.position.x,
-                            drone.init_pose.pose.position.y,
-                            drone.init_pose.pose.position.z)
-        rate.sleep()
-
-    if not set_mode_and_arm(set_mode_client, arming_client, mode):
-        rospy.logerr('[STARTUP] 上锁/模式设置失败, 退出')
-        return
-
-    def keep_setpoint_alive():
-        rate = rospy.Rate(20)
-        while not rospy.is_shutdown():
-            drone.send_position(
-                drone.pose.pose.position.x,
-                drone.pose.pose.position.y,
-                drone.pose.pose.position.z
-            )
-            rate.sleep()
+class MainControl:
+    """Based on NED control
+    """
+    def __init__(self, port="/dev/..", baudrate=115200):
+        self.drone = System()
+        self.port = port
+        self.baudrate = baudrate
+        self.initial_yaw = 0.0
+        self.current_n = 0.0
+        self.current_e = 0.0
+        self.current_h = 0.0
+        self.environment = "room"
         
-    threading.Thread(target=keep_setpoint_alive, daemon=True).start()
-
-    sm = StateMachine(outcomes=['END'])
-    sm.userdata.drone = drone
-
-    with sm:
-        sm.add(
-            'TAKEOFF',
-            TakeOff(takeoff_altitude, allow_error, drone.pose, drone.init_pose, drone.pos_pub),
-            transitions={'success': 'FORWARD', 'fail': 'LAND'}
+    async def get_yaw(self):
+        try:
+            async for info in self.drone.telemetry.attitude_euler():
+                return info.yaw_deg
+        except Exception as e:
+            print(f"获取航向角失败：{e}")
+            return 0.0
+    
+    async def limit_velocity(self, MAX_XY=0.4, MAX_UP=0.5, MAX_DN=0.3):
+        try:
+            R_MAX_XY = await self.drone.param.get_param_float("MPC_XY_VEL_MAX")
+            R_MAX_UP = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_UP")
+            R_MAX_DN = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_DN")
+            
+            print("========调试信息=========")
+            print(f"最大水平速度： {R_MAX_XY}")
+            print(f"最大上升速度： {R_MAX_UP}")
+            print(f"最大下降速度： {R_MAX_DN}")
+            
+            if R_MAX_XY != MAX_XY:
+                self.drone.param.set_param_float("MPC_XY_VEL_MAX", MAX_XY)
+                R_MAX_XY = await self.drone.param.get_param_float("MPC_XY_VEL_MAX")
+                if R_MAX_XY == MAX_XY:
+                    print("参数修改成功！")
+                else:
+                    raise Exception("参数修改失败！")
+                    
+            if R_MAX_UP != MAX_UP:
+                self.drone.param.set_param_float("MPC_Z_VEL_MAX_UP", MAX_UP)
+                R_MAX_UP = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_UP")
+                if R_MAX_UP == MAX_UP:
+                    print("参数修改成功！")
+                else:
+                    raise Exception("参数修改失败！")
+                    
+            if R_MAX_DN != MAX_DN:
+                self.drone.param.set_param_float("MPC_Z_VEL_MAX_DN", MAX_DN)
+                R_MAX_DN = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_DN")
+                if R_MAX_DN == MAX_DN:
+                    print("参数修改成功！")
+                else:
+                    raise Exception("参数修改失败！")
+                    
+        except Exception as e:
+            print(f"参数修改失败")
+            print(f"错误类型： {type(e).__name__}")
+            print(f"错误信息： {e}")
+    
+    async def connect(self):
+        """Connect UAV
+        """
+        connection_string = f"serial://{self.port}:{self.baudrate}"
+        print(f"正在连接无人机端口{connection_string}")
+        
+        await self.drone.connect(system_address=connection_string)
+        
+        connected = False
+        count = 0
+        for _ in range(50):
+            async for state in self.drone.core.connection_state():
+                if state.is_connected:
+                    print("无人机连接成功！")
+                    connected = True
+                    break
+            if connected:
+                count += 1
+                print(f"无人机第{count}次连接失败,正在重试")
+                break
+            await asyncio.sleep(0.5)
+        if not connected:
+            print("无人机连接超时！")
+            raise Exception("连接超时！请检查无人机端口是否正确！")
+        
+        print("等待系统检查（室内模式）")
+        
+        start_time = asyncio.get_event_loop().time()
+        print(f"系统开始检查------时间戳：{start_time}")
+        
+        timeout_flag = False
+        timeout = 30
+        
+        while asyncio.get_event_loop().time() - start_time < timeout:
+            try:
+                async for health in self.drone.telemetry.health():
+                    if health.is_local_position_ok:
+                        print("【已检测到本地位置】")
+                        print(f"陀螺仪校准：  {health.is_gyrometer_calibration_ok}")
+                        print(f"加速度计校准：{health.is_accelerometer_calibration_ok}")
+                        print(f"磁力计校准：  {health.is_magnetometer_calibration_ok}")
+                        if self.environment == "outside":
+                            print(f"GPS校准： {health.is_global_position_ok}")
+                        
+                        async for attitude in self.drone.telemetry.attitude_euler():
+                            self.initial_yaw = attitude.yaw_deg
+                            print(f"定位到初始航向： {self.initial_yaw}")
+                            timeout_flag = True
+                            return
+                    break
+            except Exception as e:
+                print(f"获取健康状态出错： {e}")
+                
+            await asyncio.sleep(0.5)
+        
+        if not timeout_flag:
+            raise Exception("本地定位超时！请重试")
+    
+    async def takeoff(self, height=1.0):
+        print(f"计划起飞高度：{height}米")
+        print("正在执行计划")
+        
+        print("\n正在解锁电机")
+        await self.drone.action.arm()
+        await asyncio.sleep(2)
+        
+        async for position in self.drone.telemetry.position_velocity_ned():
+            self.current_n = position.position.north_m
+            self.current_e = position.position.east_m
+            self.current_h = position.position.down_m #负值
+            break
+        
+        print(f"起飞点位置：North:{self.current_n}, East:{self.current_e}, Height:{self.current_h}")
+        
+        origin_position = PositionNedYaw(
+            self.current_n,
+            self.current_e,
+            self.current_h,
+            self.initial_yaw
         )
-        sm.add(
-            'FORWARD',
-            Forward(forward_distance, takeoff_altitude, allow_error, drone.pose, drone.init_pose, drone.pos_pub),
-            transitions={'success': 'LAND', 'fail': 'LAND'}
+        
+        for _ in range(5):
+            await self.drone.offboard.set_position_ned(origin_position)
+            await asyncio.sleep(0.1)
+            
+        try:
+            await self.drone.offboard.start()
+            print("已启动Offboard！")
+        except OffboardError as e:
+            print(f"Offboard 启动失败： {e}")
+            return
+        
+        await asyncio.sleep(1)
+        
+        target_position = PositionNedYaw(
+            self.current_n,
+            self.current_e,
+            -height,
+            self.initial_yaw
         )
-        sm.add(
-            'LAND',
-            Land(set_mode_client),
-            transitions={'success': 'END', 'fail': 'END'}
-        )
+        
+        while True:
+            await self.drone.offboard.set_position_ned(target_position)
+            await asyncio.sleep(0.1)
+            
+            async for position in self.drone.telemetry.position_velocity_ned():
+                current_height = -position.position.down_m
+                if current_height >= height - 0.05:
+                    self.current_h = current_height
+                    print(f"已经到达目标高度： {self.current_h:.2f}米")
+                    return
+                break
+    
+    async def forword(self):
+        pass
+    
+    async def land(self):
+        pass
+    
+    async def turn_to_yaw(self, target_yaw, step=10):
+        current_yaw = await self.get_yaw()
+        print(f"当前航向：{current_yaw}")
 
-    rospy.on_shutdown(lambda: rospy.loginfo('[SHUTDOWN] 结束运行'))
+        delta_yaw = target_yaw - current_yaw
 
-    rospy.loginfo('[SMACH] 状态机开始执行')
-    outcome = sm.execute()
-    rospy.loginfo('[SMACH] 状态机结束, 结果: %s', outcome)
+        if delta_yaw > 180:
+            delta_yaw -= 360
+        elif delta_yaw < -180:
+            delta_yaw += 360
 
-
-if __name__ == '__main__':
-    try:
-        main()
-    except rospy.ROSInterruptException:
-        rospy.logwarn('[MAIN] ROS 中断，安全结束')
-    except Exception as e:
-        rospy.logerr('[MAIN] 未捕获异常: %s', e)
-        raise
+        if delta_yaw < 0:
+            print(f"要到达目标航向，需要逆时针旋转 {-delta_yaw:.2f}°")
+        else:
+            print(f"要到达目标航向，需要顺时针旋转 {delta_yaw:.2f}°")
+            
+        if abs(delta_yaw) <= 2:
+            print("已经在大致目标航向，无需旋转")
+            return
+        
+        remaining = delta_yaw
+        
+        while abs(remaining) >= 2:
+            rotation = step if remaining > 0 else -step
+            if abs(rotation) > abs(remaining):
+                rotation = remaining
+                
+            intermediate_yaw = current_yaw + rotation
+            
+            if intermediate_yaw > 180:
+                intermediate_yaw -= 360
+            elif intermediate_yaw < 180:
+                intermediate_yaw += 360
+                
+            rotate_position = PositionNedYaw(
+                self.current_n,
+                self.current_e,
+                -self.current_h,
+                intermediate_yaw
+            )
+            
+            for _ in range(10):
+                await self.drone.offboard.set_position_ned(rotate_position)
+                await asyncio.sleep(0.1)
+                
+            await asyncio.sleep(2.0)
+            
+            current_yaw = await self.get_yaw()
+            remaining = target_yaw - current_yaw
+            
+            if remaining > 180:
+                remaining -= 360
+            elif remaining < -180:
+                remaining += 360
+                
+            print(f"当前航向： {current_yaw:.2f}, 剩余： {remaining:.2f}")
+            
+        print(f"旋转完成，当前航向： {await self.get_yaw():.2f}")
+            
+    async def hover(self):
+        pass
+    
+    async def arm(self):
+        pass
+    
+    async def disarm(self):
+        pass
+    
+async def main():
+    control = MainControl()
+    pass
