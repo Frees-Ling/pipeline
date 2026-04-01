@@ -128,10 +128,6 @@ class MainControl:
         print(f"计划起飞高度：{height}米")
         print("正在执行计划")
         
-        print("\n正在解锁电机")
-        await self.drone.action.arm()
-        await asyncio.sleep(2)
-        
         async for position in self.drone.telemetry.position_velocity_ned():
             self.current_n = position.position.north_m
             self.current_e = position.position.east_m
@@ -179,11 +175,73 @@ class MainControl:
                     return
                 break
     
-    async def forword(self):
-        pass
+    async def forword(self, distance):
+        print(f"前进: {distance}")
+        
+        x = self.current_h
+        
+        async for position in self.drone.telemetry.position_velocity_ned():
+            self.current_n = position.position.north_m
+            self.current_e = position.position.east_m
+            self.current_h = position.position.down_m
+            break
+        
+        current_yaw = self.get_yaw()
+        
+        print(f"当前位置： \
+              North:{self.current_n}, \
+              East: {self.current_e}, \
+              Height: {self.current_h}, \
+              Yaw: {current_yaw}")
+        
+        rad = math.radians(current_yaw)
+        target_north = self.current_n + distance * math.cos(rad)
+        target_east = self.current_e + distance * math.sin(rad)
+        
+        target_position = PositionNedYaw(
+            self.current_n,
+            self.current_e,
+            -x,
+            current_yaw
+        )
+        
+        while True:
+            await self.drone.offboard.set_position_ned(target_position)
+            await asyncio.sleep(0.1)
+            
+            async for pos in self.drone.telemetry.position_velocity_ned():
+                self.current_n = pos.position.north_m
+                self.current_e = pos.position.east_m
+                
+                remaining = math.sqrt(
+                    (self.current_n - target_north) ** 2 + (self.current_e - target_east) ** 2
+                )
+                
+                if remaining < 0.1:
+                    print(f"已前进 {distance}")
+                    return
+                break
+        
     
     async def land(self):
-        pass
+        print("准备降落")
+        
+        try:
+            await self.drone.offboard.stop()
+            print("已经推出Offboard模式")
+            await asyncio.sleep(1)
+        except Exception as e:
+            print(f"ERROR: {e}")
+            
+        await self.drone.action.land()
+        print("已发送降落指令")
+        
+        while True:
+            async for pos in self.drone.telemetry.position_velocity_ned():
+                if -pos.position.down_m < 0.1:
+                    print("无人机已经降落")
+                    return
+            await asyncio.sleep(1)
     
     async def turn_to_yaw(self, target_yaw, step=10):
         current_yaw = await self.get_yaw()
@@ -244,15 +302,81 @@ class MainControl:
             
         print(f"旋转完成，当前航向： {await self.get_yaw():.2f}")
             
-    async def hover(self):
-        pass
+    async def hover(self, second=1.0):
+        print(f"悬停 {second} 秒")
+        
+        async for position in self.drone.telemetry.position_velocity_ned():
+            self.current_n = position.position.north_m
+            self.current_e = position.position.east_m
+            self.current_h = position.position.down_m
+            break
+        
+        current_yaw = self.get_yaw()
+        
+        hover_position = PositionNedYaw(
+            self.current_n,
+            self.current_e,
+            -self.current_h,
+            current_yaw
+        )
+        
+        for _ in range(second * 10):
+            await self.drone.offboard.set_position_ned(hover_position)
+            await asyncio.sleep(0.5)
+            
+        print("悬停结束")
     
     async def arm(self):
-        pass
+        print("\n正在解锁电机")
+        await self.drone.action.arm()
+        await asyncio.sleep(2)
     
     async def disarm(self):
-        pass
+        print("\n正在上锁电机")
+        await self.drone.action.disarm()
+        await asyncio.sleep(2)
     
 async def main():
-    control = MainControl()
-    pass
+    control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
+    
+    print("=" * 60)
+    print(" START TEST ")
+    print("=" * 60)
+    
+    try:
+        print("\n 连接无人机")
+        await control.connect()
+        
+        print("\n 检查模式")
+        await control.limit_velocity()
+        
+        print("\n 解锁")
+        await control.arm()
+        
+        print("\n 起飞")
+        await control.takeoff(height=1.0)
+        
+        print("\n 悬停")
+        await control.hover(second=5.0)
+        
+        print("\n 前进")
+        await control.forword(distance=2.0)
+        
+        print("\n 悬停")
+        await control.hover(second=5.0)
+        
+        print("\n 降落")
+        await control.land()
+        
+        print("\n 上锁电机")
+        await control.disarm()
+        
+        print("=" * 60)
+        print("TEST OVERRRRRRRRRRRRRRRRRRRRRRRRRRRRR!")
+        print("=" * 60)
+        
+    except Exception as e:
+        print(f"ERROR: {e}")
+        
+if __name__ == "__main__":
+    asyncio.run(main())
