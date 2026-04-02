@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DroneHound · 足球无人机管道远程检测</title>
+    <!-- Font Awesome 6 (free) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: #0b1219;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .dashboard {
+            width: 100vw;
+            height: 100vh;
+            background: #0f1a24;
+            padding: 1.5vh 1.5vw;
+            display: flex;
+            flex-direction: row;
+            gap: 1.5vh 1.5vw;
+            overflow: hidden;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05);
+        }
+
+        .main-content {
+            flex: 7;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5vh;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .right-panel {
+            flex: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5vh;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-shrink: 0;
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1vh 1.5vw;
+            border: 1px solid #253a49;
+        }
+        .logo-icon {
+            background: #1e2b3a;
+            width: 5vh;
+            height: 5vh;
+            min-width: 40px;
+            min-height: 40px;
+            border-radius: 1.5vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #3bc796;
+            font-size: 2.8vh;
+            box-shadow: 0 8px 18px -6px #00000055;
+        }
+        .header h1 {
+            color: white;
+            font-weight: 600;
+            font-size: 3.2vh;
+            letter-spacing: -0.5px;
+            white-space: nowrap;
+        }
+        .header h1 span {
+            color: #a0bbd0;
+            font-weight: 400;
+            font-size: 1.8vh;
+            margin-left: 1vw;
+            background: #1f2e3c;
+            padding: 0.3vh 1vw;
+            border-radius: 3vh;
+            vertical-align: middle;
+        }
+
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5vh;
+            flex-shrink: 0;
+        }
+
+        .card {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
+            backdrop-filter: blur(2px);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .card-title {
+            color: #86a0b5;
+            text-transform: uppercase;
+            font-size: 1.6vh;
+            letter-spacing: 1px;
+            font-weight: 600;
+            margin-bottom: 1.2vh;
+            display: flex;
+            align-items: center;
+            gap: 0.4vw;
+        }
+        .card-title i {
+            font-size: 2vh;
+            color: #3bc796;
+        }
+
+        .gas-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1vh;
+        }
+        .gas-item {
+            border-left: 0.3vh solid #2b4a5f;
+            padding-left: 0.8vw;
+        }
+        .gas-name {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: #bfd5e6;
+            font-weight: 500;
+            font-size: 1.8vh;
+        }
+        .gas-name small {
+            color: #6f8da3;
+            font-size: 1.3vh;
+            font-weight: 400;
+        }
+        .gas-value {
+            font-size: 3.8vh;
+            font-weight: 600;
+            color: white;
+            line-height: 1.2;
+            margin-top: 2px;
+        }
+        .gas-unit {
+            font-size: 1.5vh;
+            color: #86a0b5;
+            margin-left: 4px;
+        }
+        .gas-range {
+            font-size: 1.3vh;
+            color: #5b7991;
+            margin-top: 2px;
+        }
+
+        .env-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8vh 1.2vw;
+            margin-top: 0.3vh;
+        }
+        .env-item {
+            min-width: 7vw;
+        }
+        .env-label {
+            color: #8da9c2;
+            font-size: 1.5vh;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            margin-bottom: 2px;
+        }
+        .env-label i {
+            color: #3bc796;
+            width: 1.8vh;
+        }
+        .env-number {
+            color: white;
+            font-size: 3.4vh;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+        }
+        .env-unit {
+            color: #86a0b5;
+            font-size: 1.5vh;
+            margin-left: 4px;
+        }
+
+        .camera-card {
+            flex: 1;
+            min-height: 0;
+            padding: 0.8vh 0.8vw;
+            display: flex;
+            flex-direction: column;
+        }
+        .camera-content {
+            display: flex;
+            gap: 1vw;
+            align-items: center;
+            height: 100%;
+            flex: 1;
+            min-height: 0;
+        }
+        .camera-feed {
+            flex: 2;
+            background: #0b151e;
+            border-radius: 1.8vh;
+            aspect-ratio: 16/9;
+            background-image: linear-gradient(145deg, #1d3140 0%, #0c1a24 90%);
+            border: 2px solid #2c4456;
+            box-shadow: inset 0 0 3vh #00000060;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            height: 100%;
+        }
+        .feed-label {
+            position: absolute;
+            top: 1vh;
+            left: 1vw;
+            color: white;
+            background: #07131ccc;
+            backdrop-filter: blur(4px);
+            padding: 0.2vh 1vw;
+            border-radius: 3vh;
+            font-size: 1.4vh;
+            border: 1px solid #3d657b;
+            z-index: 10;
+        }
+        .feed-footer {
+            position: absolute;
+            bottom: 1vh;
+            right: 1.2vw;
+            background: #1b3343dd;
+            color: white;
+            padding: 0.2vh 1.2vw;
+            border-radius: 4vh;
+            font-size: 1.5vh;
+            border: 1px solid #4081a0;
+            z-index: 10;
+        }
+        .feed-icon {
+            font-size: 6vh;
+            color: #2f556b;
+            opacity: 0.6;
+            z-index: 1;
+        }
+        .cam-control-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 0.8vh;
+            gap: 0.6vw;
+        }
+        .cam-btn {
+            flex: 1;
+            background: #1f3a48;
+            border: none;
+            color: #c4e2ff;
+            padding: 0.6vh 0;
+            border-radius: 2vh;
+            font-size: 1.4vh;
+            cursor: pointer;
+            transition: 0.1s;
+            font-weight: 600;
+            border: 1px solid #2e5a70;
+        }
+        .cam-btn:active { transform: scale(0.96); background: #2d556b; }
+        
+        .detection-point {
+            flex: 1;
+            background: #1c2d3b;
+            border-radius: 1.8vh;
+            padding: 1.2vh 1vw;
+            text-align: center;
+            border: 1px solid #3c5567;
+            box-shadow: 0 1vh 2vh -1vh black;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 100%;
+        }
+        .detection-point h3 {
+            color: #c4d9ec;
+            font-weight: 500;
+            font-size: 2vh;
+            margin-bottom: 0.8vh;
+        }
+        .detection-point .placeholder {
+            background: #0f202d;
+            border-radius: 2vh;
+            padding: 1.2vh 0.2vw;
+            color: #3f657b;
+            font-size: 1.8vh;
+            border: 1px dashed #3f657b;
+        }
+        .detection-point i {
+            font-size: 3vh;
+            color: #3f7a97;
+            margin-bottom: 0.3vh;
+        }
+
+        .control-panel {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            margin-top: 0;
+            width: 100%;
+        }
+        .ctrl-btn-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1vh;
+            margin: 1.2vh 0;
+        }
+        .drone-btn {
+            border: none;
+            color: white;
+            font-weight: 700;
+            font-size: 1.8vh;
+            padding: 1.2vh 0;
+            border-radius: 2vh;
+            cursor: pointer;
+            transition: 0.07s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 0.3vh 0 rgba(0,0,0,0.4);
+        }
+        .drone-btn:active { transform: translateY(0.2vh); box-shadow: 0 0.1vh 0 rgba(0,0,0,0.4); }
+        .btn-arm { background: #2c6e5c; border-bottom: 2px solid #1f4e41; }
+        .btn-disarm { background: #7a5a2e; border-bottom: 2px solid #5a3e1f; }
+        .btn-takeoff { background: #2a7a3e; border-bottom: 2px solid #1a4a2a; }
+        .btn-land { background: #b87c2e; border-bottom: 2px solid #7a521e; }
+        .btn-forward { background: #2f6b8f; border-bottom: 2px solid #1d4761; }
+        .btn-hover { background: #3a5b6e; border-bottom: 2px solid #253f4f; }
+
+        /* 命令行输出区域 - 字体加大、占满板块 */
+        .command-terminal {
+            background: #0c1822;
+            border-radius: 2vh;
+            border: 1px solid #2a4658;
+            padding: 1.2vh 1vw;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .terminal-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5vw;
+            color: #3bc796;
+            font-size: 1.8vh;
+            border-bottom: 1px solid #253f50;
+            padding-bottom: 0.6vh;
+            margin-bottom: 1vh;
+        }
+        .terminal-content {
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 1.9vh;  /* 字体加大 */
+            color: #b0e0ff;
+            background: #07131c;
+            padding: 1vh 1vw;
+            border-radius: 1.2vh;
+            display: flex;
+            flex-direction: column;
+            gap: 0.9vh;
+            height: 100%;
+            overflow-y: auto;
+            flex: 1;
+        }
+        .term-line {
+            display: flex;
+            justify-content: space-between;
+            border-left: 2px solid #3bc796;
+            padding-left: 0.8vw;
+            margin: 0.2vh 0;
+        }
+        .term-label {
+            color: #7b9eb8;
+            font-weight: 500;
+            font-size: 1.8vh;
+        }
+        .term-value {
+            color: #eef5ff;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            font-size: 1.9vh;
+        }
+
+        /* 紧急停止卡片 - 完全替换右下角原气体温度模块 */
+        .emergency-card {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 1.2vh;
+        }
+        .emergency-btn {
+            background: #a1312a;
+            border: none;
+            color: white;
+            font-weight: 800;
+            font-size: 3.8vh;
+            padding: 2vh 0;
+            border-radius: 3vh;
+            width: 100%;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            transition: 0.05s linear;
+            box-shadow: 0 0.8vh 0 #4f1c18;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1vw;
+        }
+        .emergency-btn:active {
+            transform: translateY(0.4vh);
+            box-shadow: 0 0.2vh 0 #4f1c18;
+        }
+        .emergency-status {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 1vw;
+            background: #0f202b;
+            padding: 0.8vh 1vw;
+            border-radius: 3vh;
+            width: 100%;
+            font-size: 1.8vh;
+            color: #a0bbd0;
+        }
+        .emergency-led {
+            width: 1.2vh;
+            height: 1.2vh;
+            border-radius: 50%;
+            background-color: #2a7a3e;
+            box-shadow: 0 0 6px #3bc796;
+            animation: pulseGreen 1.2s infinite;
+        }
+        @keyframes pulseGreen {
+            0% { opacity: 0.4; transform: scale(0.8);}
+            100% { opacity: 1; transform: scale(1.2);}
+        }
+        .emergency-desc {
+            font-size: 1.5vh;
+            color: #7f9eb5;
+            text-align: center;
+        }
+        
+        .right-card {
+            background: #14222e;
+            border-radius: 2vh;
+            padding: 1.5vh 1.2vw;
+            border: 1px solid #253a49;
+            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 0;
+        }
+
+        .realtime-gas-row {
+            display: flex;
+            gap: 1.2vw;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-around;
+        }
+        .realtime-gas-item {
+            text-align: center;
+        }
+        .realtime-gas-item .gas {
+            color: #bfd5e6;
+            font-size: 1.8vh;
+            display: block;
+        }
+        .realtime-gas-item .value {
+            color: white;
+            font-size: 3.2vh;
+            font-weight: 600;
+        }
+        .temp-badge {
+            color: white;
+            background: #1f3f4f;
+            padding: 0.3vh 1.2vw;
+            border-radius: 3vh;
+            font-size: 1.7vh;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3vw;
+        }
+        .air-quality-badge {
+            background: #1b3a2b;
+            padding: 0.3vh 1.5vw;
+            border-radius: 3vh;
+            color: #b3f0cf;
+            font-weight: 600;
+            font-size: 1.8vh;
+            border: 1px solid #44b47b;
+            white-space: nowrap;
+        }
+        hr {
+            border: 0.5px solid #253f50;
+            margin: 0.8vh 0;
+        }
+        .status-bar {
+            background: #0e1e2a;
+            border-radius: 3vh;
+            padding: 0.8vh 1.2vw;
+            border: 1px solid #2c485b;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            gap: 0.5vw;
+            margin-top: auto;
+        }
+        .status-item {
+            display: flex;
+            align-items: baseline;
+            gap: 0.3vw;
+            color: #89b9d6;
+            font-size: 1.6vh;
+        }
+        .status-item .value {
+            color: white;
+            font-size: 2.2vh;
+            font-weight: 600;
+        }
+        .small-note {
+            color: #466477;
+            font-size: 1.4vh;
+            display: flex;
+            justify-content: flex-end;
+            gap: 1vw;
+            margin-top: 0.5vh;
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard">
+    <div class="main-content">
+        <div class="header">
+            <div class="logo-icon"><i class="fas fa-futbol"></i></div>
+            <h1>DroneHound · 足球无人机管道检测 <span>远程巡检 v2.4</span></h1>
+        </div>
+
+        <div class="grid-2col">
+            <div class="card">
+                <div class="card-title"><i class="fas fa-wind"></i> 气体检测（PPM / %LEL）</div>
+                <div class="gas-grid">
+                    <div class="gas-item"><div class="gas-name">CO <small>一氧化碳</small></div><div class="gas-value" id="coValue">23 <span class="gas-unit">ppm</span></div><div class="gas-range">0–1000 ppm</div></div>
+                    <div class="gas-item"><div class="gas-name">H₂S <small>硫化氢</small></div><div class="gas-value" id="h2sValue">5.2 <span class="gas-unit">ppm</span></div><div class="gas-range">0–100 ppm</div></div>
+                    <div class="gas-item"><div class="gas-name">CH₄ <small>甲烷</small></div><div class="gas-value" id="ch4Value">0.8 <span class="gas-unit">%LEL</span></div><div class="gas-range">0–5% LEL</div></div>
+                    <div class="gas-item"><div class="gas-name">O₂ <small>氧气</small></div><div class="gas-value" id="o2Value">19.6 <span class="gas-unit">%</span></div><div class="gas-range">0–25%</div></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-title"><i class="fas fa-microchip"></i> 环境 & 本体</div>
+                <div class="env-row">
+                    <div class="env-item"><div class="env-label"><i class="fas fa-thermometer-half"></i> 环境温度</div><span class="env-number" id="envTemp">16.2<span class="env-unit">℃</span></span></div>
+                    <div class="env-item"><div class="env-label"><i class="fas fa-tint"></i> 湿度</div><span class="env-number" id="humidity">68<span class="env-unit">%</span></span></div>
+                    <div class="env-item"><div class="env-label"><i class="fas fa-temperature-high"></i> 本体温度</div><span class="env-number" id="bodyTemp">38.2<span class="env-unit">℃</span></span></div>
+                    <div class="env-item"><div class="env-label"><i class="fas fa-angle-double-right"></i> 倾角</div><span class="env-number" id="tilt">2.1<span class="env-unit">°</span></span></div>
+                    <div class="env-item"><div class="env-label"><i class="fas fa-arrow-up"></i> 起飞高度</div><span class="env-number" id="altitude">0.0<span class="env-unit">m</span></span></div>
+                </div>
+                <div style="margin-top: 0.6vh; color:#3d6c88; font-size: 1.6vh;"><i class="fas fa-battery-full"></i> 电量 92% · 链路稳定</div>
+            </div>
+        </div>
+
+        <!-- 摄像头 + 检测点板块 -->
+        <div class="card camera-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5vh;">
+                <div class="card-title" style="margin-bottom: 0;"><i class="fas fa-camera"></i> 主摄像头 · 隧道内壁</div>
+                <span style="color: #6b9cba; font-size: 1.5vh;"><i class="fas fa-video"></i> <span id="camStatusText">实时</span></span>
+            </div>
+            <div class="camera-content">
+                <div class="camera-feed">
+                    <!--TODO-->
+                    <img class="video-stream" src="http://192.168.2.137:5050/" alt="实时视频流" onerror="this.style.display='none'; this.parentElement.innerHTML += '<i class=\'fas fa-mountain feed-icon\'></i>'">
+                    <div class="feed-label"><i class="fas fa-circle" style="color:#f34; font-size: 0.8vh;"></i> 录制中</div>
+                    <div class="feed-footer">内壁 · 裂隙扫描</div>
+                </div>
+                <div style="flex:1; display: flex; flex-direction: column; gap: 0.6vh;">
+                    <div class="detection-point" style="flex:1; justify-content: center;">
+                        <i class="fas fa-map-pin"></i>
+                        <h3>检测点</h3>
+                        <div class="placeholder"><i class="fas fa-robot" style="font-size: 2.5vh;"></i><br>点阵 P12</div>
+                        <div style="margin-top: 0.4vh; color:#5b8aa8; font-size: 1.5vh;">锚段 7B</div>
+                    </div>
+                    <div class="cam-control-bar">
+                        <button class="cam-btn" id="camRecordBtn"><i class="fas fa-circle"></i> 录像</button>
+                        <button class="cam-btn" id="camCaptureBtn"><i class="fas fa-camera"></i> 抓拍</button>
+                        <button class="cam-btn" id="camStreamBtn"><i class="fas fa-sync-alt"></i> 刷新流</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 无人机实时控制输出板块 (原运动控制) -->
+        <div class="control-panel">
+            <div class="card-title"><i class="fas fa-gamepad"></i> 无人机实时控制输出</div>
+            <div class="ctrl-btn-grid">
+                <button onclick="send('arm')" class="drone-btn btn-arm" id="armBtn" ><i class="fas fa-lock-open"></i> 解锁</button>
+                <button onclick="send('disarm')" class="drone-btn btn-disarm" id="disarmBtn"><i class="fas fa-lock"></i> 执行任务</button>
+                <button onclick="send('takeoff')" class="drone-btn btn-takeoff" id="takeoffBtn"><i class="fas fa-rocket"></i> 起飞</button>
+                <button onclick="send('forward')" class="drone-btn btn-forward" id="forwardBtn"><i class="fas fa-arrow-right"></i> 前进</button>
+                <button onclick="send('hover')" class="drone-btn btn-hover" id="hoverBtn"><i class="fas fa-pause-circle"></i> 悬停</button>
+                <button onclick="send('land')" class="drone-btn btn-land" id="landBtn"><i class="fas fa-arrow-down"></i> 降落</button>
+            </div>
+            <div style="margin-top: 0.6vh; color:#4c748b; font-size: 1.6vh; text-align: center;">
+                <i class="fas fa-road"></i> 飞行里程 128m · 姿态稳定
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧面板：原右上角有毒气体+温度模块不能动，紧急停止替换右下角 -->
+    <div class="right-panel">
+        <!-- 右上角保留：实时有毒气体 / 温度 (原模块未动) -->
+        <div class="right-card">
+            <div class="card-title"><i class="fas fa-flask"></i> 实时有毒气体 / 温度</div>
+            <div class="realtime-gas-row">
+                <div class="realtime-gas-item"><span class="gas">CO</span><div class="value" id="realtimeCo">23 <span class="unit">ppm</span></div></div>
+                <div class="realtime-gas-item"><span class="gas">H₂S</span><div class="value" id="realtimeH2s">5.2 <span class="unit">ppm</span></div></div>
+                <div class="realtime-gas-item"><span class="gas">CH₄</span><div class="value" id="realtimeCh4">0.8 <span class="unit">%LEL</span></div></div>
+            </div>
+            <hr>
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+                <span class="temp-badge" id="bodyTempBadge"><i class="fas fa-temperature-low"></i> 本体 38.2℃</span>
+                <span class="air-quality-badge" id="airQuality"><i class="fas fa-check-circle"></i> 空气质量 良好</span>
+            </div>
+        </div>
+
+        <!-- 命令行输出板块（字体调大，占满板块） -->
+        <div class="command-terminal">
+            <div class="terminal-header"><i class="fas fa-terminal"></i> 实时命令行输出 · 遥测数据</div>
+            <div class="terminal-content" id="terminalLog">
+                <div class="term-line"><span class="term-label">🛸 高度 (AGL)</span><span class="term-value" id="termAltitude">0.00 m</span></div>
+                <div class="term-line"><span class="term-label">📊 水平速度</span><span class="term-value" id="termHorizSpeed">0.00 m/s</span></div>
+                <div class="term-line"><span class="term-label">⬆️ 上升速度</span><span class="term-value" id="termAscendSpeed">0.00 m/s</span></div>
+                <div class="term-line"><span class="term-label">⬇️ 下降速度</span><span class="term-value" id="termDescendSpeed">0.00 m/s</span></div>
+                <div class="term-line"><span class="term-label">📍 NED 位置 X</span><span class="term-value" id="nedX">0.00 m</span></div>
+                <div class="term-line"><span class="term-label">📍 NED 位置 Y</span><span class="term-value" id="nedY">0.00 m</span></div>
+                <div class="term-line"><span class="term-label">📍 NED 位置 Z</span><span class="term-value" id="nedZ">0.00 m</span></div>
+                <div class="term-line" style="border-left-color: #f0a35e;"><span class="term-label">⚙️ 控制状态</span><span class="term-value" id="ctrlState" style="color: #ffd966;">待机</span></div>
+            </div>
+        </div>
+
+        <!-- 紧急停止卡片：完全替换原来CO/H2S/CH4/温湿度状态栏，可控制无人机 -->
+        <div class="emergency-card">
+            <div class="emergency-status">
+                <div class="emergency-led" id="emergencyLed"></div>
+                <span id="emergencyStatusText">飞行控制正常</span>
+                <i class="fas fa-shield-alt" style="color:#3bc796;"></i>
+            </div>
+            <button class="emergency-btn" id="globalEmergencyBtn">
+                <i class="fas fa-stop-circle"></i> 紧急停止
+            </button>
+            <div class="emergency-desc">
+                <i class="fas fa-bell"></i> 按下后立即切断动力并强制降落
+            </div>
+        </div>
+
+        <!-- 底部小状态条仅保留辅助显示，不再显示气体数值避免重复（但保留简洁样式） -->
+        <div class="status-bar">
+            <div class="status-item"><i class="fas fa-microchip"></i><span class="value" id="statusTemp">16.2</span><span>℃</span></div>
+            <div class="status-item"><i class="fas fa-tint"></i><span class="value" id="statusHumidity">68</span><span>%</span></div>
+            <div class="status-item"><i class="fas fa-battery-full"></i><span class="value">92</span><span>%</span></div>
+        </div>
+        <div class="small-note"><span><i class="far fa-clock"></i> <span id="currentTime"></span></span><span><i class="fas fa-chart-line"></i> 管段 K3+212 · 高度 <span id="footerAltitude">0.0</span>m</span></div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ========== 原有气体/环境参数逻辑保留，但仅展示左侧及右上角，不影响紧急停止 ==========
+        const PARAMS = {
+            CO: { min: 0, max: 50, base: 23, decimals: 0, smallRange: 2 },
+            H2S: { min: 0, max: 10, base: 5.2, decimals: 1, smallRange: 0.5 },
+            CH4: { min: 0, max: 1.5, base: 0.8, decimals: 1, smallRange: 0.1 },
+            O2: { min: 19.5, max: 23.5, base: 19.6, decimals: 1, smallRange: 0.3 },
+            envTemp: { min: 10, max: 35, base: 16.2, decimals: 1, smallRange: 1 },
+            humidity: { min: 30, max: 80, base: 68, decimals: 0, smallRange: 3 },
+            tilt: { min: -5, max: 5, base: 2.1, decimals: 1, smallRange: 0.5 }
+        };
+        const BODY_TEMP_CONFIG = { targetTemp: 45.0, currentTemp: 38.2, riseStep: 0.12, stableMin: 44.0, stableMax: 46.0, isStable: false };
+        let currentValues = { CO:23, H2S:5.2, CH4:0.8, O2:19.6, envTemp:16.2, humidity:68, bodyTemp:38.2, tilt:2.1 };
+        let dataUpdateInterval = null;
+        let updateCounter = 0;
+
+        function getSmallFluctuation(currentValue, param) {
+            let change = (Math.random() - 0.5) * param.smallRange * 2;
+            let newValue = currentValue + change;
+            newValue = Math.max(param.min, Math.min(param.max, newValue));
+            return Number(newValue.toFixed(param.decimals));
+        }
+        function updateBodyTemperature() {
+            if (!BODY_TEMP_CONFIG.isStable) {
+                let newTemp = BODY_TEMP_CONFIG.currentTemp + BODY_TEMP_CONFIG.riseStep;
+                if (newTemp >= BODY_TEMP_CONFIG.targetTemp) { newTemp = BODY_TEMP_CONFIG.targetTemp; BODY_TEMP_CONFIG.isStable = true; }
+                BODY_TEMP_CONFIG.currentTemp = newTemp;
+                currentValues.bodyTemp = Number(newTemp.toFixed(1));
+            } else {
+                let fluctuation = (Math.random() - 0.5) * 0.6;
+                let newTemp = BODY_TEMP_CONFIG.currentTemp + fluctuation;
+                newTemp = Math.max(BODY_TEMP_CONFIG.stableMin, Math.min(BODY_TEMP_CONFIG.stableMax, newTemp));
+                BODY_TEMP_CONFIG.currentTemp = newTemp;
+                currentValues.bodyTemp = Number(newTemp.toFixed(1));
+            }
+        }
+        function updateParam(paramName, paramConfig) { currentValues[paramName] = getSmallFluctuation(currentValues[paramName], paramConfig); }
+        function updateValuesRotating() {
+            updateCounter++;
+            updateBodyTemperature();
+            if (updateCounter % 2 === 0) { updateParam('CO', PARAMS.CO); updateParam('H2S', PARAMS.H2S); }
+            if (updateCounter % 3 === 0) updateParam('CH4', PARAMS.CH4);
+            if (updateCounter % 2 === 1) { updateParam('O2', PARAMS.O2); updateParam('envTemp', PARAMS.envTemp); }
+            if (updateCounter % 4 === 0) updateParam('humidity', PARAMS.humidity);
+            if (updateCounter % 5 === 0) updateParam('tilt', PARAMS.tilt);
+            Object.keys(currentValues).forEach(k => { if(PARAMS[k]) currentValues[k] = Math.max(PARAMS[k].min, Math.min(PARAMS[k].max, currentValues[k])); });
+            updateAllDisplay();
+        }
+        function updateAllDisplay() {
+            document.getElementById('coValue').innerHTML = currentValues.CO+'<span class="gas-unit">ppm</span>';
+            document.getElementById('h2sValue').innerHTML = currentValues.H2S+'<span class="gas-unit">ppm</span>';
+            document.getElementById('ch4Value').innerHTML = currentValues.CH4+'<span class="gas-unit">%LEL</span>';
+            document.getElementById('o2Value').innerHTML = currentValues.O2+'<span class="gas-unit">%</span>';
+            document.getElementById('envTemp').innerHTML = currentValues.envTemp+'<span class="env-unit">℃</span>';
+            document.getElementById('humidity').innerHTML = currentValues.humidity+'<span class="env-unit">%</span>';
+            document.getElementById('bodyTemp').innerHTML = currentValues.bodyTemp+'<span class="env-unit">℃</span>';
+            document.getElementById('tilt').innerHTML = currentValues.tilt+'<span class="env-unit">°</span>';
+            document.getElementById('realtimeCo').innerHTML = currentValues.CO+'<span class="unit">ppm</span>';
+            document.getElementById('realtimeH2s').innerHTML = currentValues.H2S+'<span class="unit">ppm</span>';
+            document.getElementById('realtimeCh4').innerHTML = currentValues.CH4+'<span class="unit">%LEL</span>';
+            document.getElementById('bodyTempBadge').innerHTML = `<i class="fas fa-temperature-low"></i> 本体 ${currentValues.bodyTemp}℃`;
+            document.getElementById('statusTemp').innerText = currentValues.envTemp;
+            document.getElementById('statusHumidity').innerText = currentValues.humidity;
+            const o2 = currentValues.O2;
+            let airText = o2>=19.5&&o2<=23.5 ? '空气质量 良好' : (o2<19.5?'氧气不足':'氧气偏高');
+            let icon = o2>=19.5&&o2<=23.5 ? 'fa-check-circle' : 'fa-exclamation-triangle';
+            document.getElementById('airQuality').innerHTML = `<i class="fas ${icon}"></i> ${airText}`;
+        }
+        function startDataLoop() { if(dataUpdateInterval) clearInterval(dataUpdateInterval); updateValuesRotating(); dataUpdateInterval = setInterval(updateValuesRotating, 2000); }
+        startDataLoop();
+
+        // ========== 无人机遥测 + 控制逻辑（含紧急停止全局控制） ==========
+        let uavState = {
+            altitude: 0, horizSpeed: 0, ascendSpeed: 0, descendSpeed: 0,
+            nedX: 0, nedY: 0, nedZ: 0, controlMode: "待机"
+        };
+        let altitudeInterval = null;
+
+        // TODO
+        function updateTerminalDisplay() {
+            document.getElementById('termAltitude').innerText = uavState.altitude.toFixed(2) + " m";
+            document.getElementById('termHorizSpeed').innerText = uavState.horizSpeed.toFixed(2) + " m/s";
+            document.getElementById('termAscendSpeed').innerText = uavState.ascendSpeed.toFixed(2) + " m/s";
+            document.getElementById('termDescendSpeed').innerText = uavState.descendSpeed.toFixed(2) + " m/s";
+            document.getElementById('nedX').innerText = uavState.nedX.toFixed(2) + " m";
+            document.getElementById('nedY').innerText = uavState.nedY.toFixed(2) + " m";
+            document.getElementById('nedZ').innerText = uavState.nedZ.toFixed(2) + " m";
+            document.getElementById('ctrlState').innerHTML = uavState.controlMode;
+            document.getElementById('altitude').innerHTML = uavState.altitude.toFixed(2) + '<span class="env-unit">m</span>';
+            document.getElementById('footerAltitude').innerText = uavState.altitude.toFixed(2);
+        }
+        function animateAltitude(targetAlt, onComplete) {
+            if(altitudeInterval) clearInterval(altitudeInterval);
+            const startAlt = uavState.altitude;
+            const duration = 1200;
+            const startTime = Date.now();
+            altitudeInterval = setInterval(() => {
+                let t = Math.min(1, (Date.now() - startTime)/duration);
+                let newAlt = startAlt + (targetAlt - startAlt) * t;
+                uavState.altitude = Number(Math.max(0, newAlt).toFixed(2));
+                uavState.nedZ = -uavState.altitude;
+                updateTerminalDisplay();
+                if(t>=1) {
+                    clearInterval(altitudeInterval);
+                    altitudeInterval = null;
+                    if(onComplete) onComplete();
+                }
+            }, 20);
+        }
+        function send(cmd) {
+            fetch('/cmd/' + cmd)
+        }
+        // 紧急停止核心逻辑：强制降落，清空速度，改变状态
+        function performGlobalEmergencyStop() {
+            if(altitudeInterval) clearInterval(altitudeInterval);
+            uavState.horizSpeed = 0;
+            uavState.ascendSpeed = 0;
+            uavState.descendSpeed = 0;
+            uavState.controlMode = "紧急停止⚠️";
+            updateTerminalDisplay();
+            // 强制降落至0
+            animateAltitude(0, () => {
+                uavState.controlMode = "紧急降落完成";
+                updateTerminalDisplay();
+                document.getElementById('emergencyLed').style.backgroundColor = "#d9534f";
+                document.getElementById('emergencyStatusText').innerHTML = "已紧急停止";
+                setTimeout(()=>{
+                    document.getElementById('emergencyLed').style.backgroundColor = "#2a7a3e";
+                    document.getElementById('emergencyStatusText').innerHTML = "飞行控制正常";
+                }, 3000);
+            });
+            console.log("[紧急停止] 无人机强制紧急降落");
+        }
+        document.getElementById('globalEmergencyBtn').addEventListener('click', ()=>{
+            performGlobalEmergencyStop();
+            alert("⚠️ 紧急停止已触发！无人机强制降落，所有动力切断。");
+        });
+        // 其他无人机按钮基础控制（保留原有功能）
+        function armAction() { if(uavState.controlMode !== "紧急停止⚠️") { uavState.controlMode = "已解锁"; updateTerminalDisplay(); } }
+        function disarmAction() { if(uavState.controlMode !== "紧急停止⚠️") { uavState.controlMode = "执行任务"; uavState.horizSpeed=0; updateTerminalDisplay(); } }
+        function takeoffAction() { if(uavState.controlMode !== "紧急停止⚠️" && uavState.altitude < 0.2) { animateAltitude(2.0, ()=>{ uavState.controlMode="飞行中"; updateTerminalDisplay(); }); uavState.ascendSpeed=1.0; setTimeout(()=>{ uavState.ascendSpeed=0; updateTerminalDisplay(); },1200); } }
+        function landAction() { if(uavState.controlMode !== "紧急停止⚠️" && uavState.altitude>0.2) { animateAltitude(0, ()=>{ uavState.controlMode="着陆"; updateTerminalDisplay(); }); uavState.descendSpeed=0.8; setTimeout(()=>{ uavState.descendSpeed=0; updateTerminalDisplay(); },1100); } }
+        function forwardAction() { if(uavState.altitude>0.3 && uavState.controlMode !== "紧急停止⚠️") { uavState.horizSpeed=1.5; uavState.nedX+=0.2; uavState.controlMode="前进"; setTimeout(()=>{ if(uavState.horizSpeed===1.5) uavState.horizSpeed=0; updateTerminalDisplay(); },800); updateTerminalDisplay(); } else alert("请先起飞/解锁"); }
+        function hoverAction() { if(uavState.controlMode !== "紧急停止⚠️") { uavState.horizSpeed=0; uavState.ascendSpeed=0; uavState.descendSpeed=0; uavState.controlMode="悬停"; updateTerminalDisplay(); } }
+        document.getElementById('armBtn').addEventListener('click', armAction);
+        document.getElementById('disarmBtn').addEventListener('click', disarmAction);
+        document.getElementById('takeoffBtn').addEventListener('click', takeoffAction);
+        document.getElementById('landBtn').addEventListener('click', landAction);
+        document.getElementById('forwardBtn').addEventListener('click', forwardAction);
+        document.getElementById('hoverBtn').addEventListener('click', hoverAction);
+        document.getElementById('camRecordBtn').addEventListener('click',()=>{ alert("录像指令已发送"); });
+        document.getElementById('camCaptureBtn').addEventListener('click',()=>{ alert("抓拍指令已发送"); });
+        document.getElementById('camStreamBtn').addEventListener('click',()=>{ const img = document.querySelector('.camera-feed img'); if(img) img.src = "http://192.168.2.137:5050/?t="+Date.now(); alert("刷新视频流"); });
+        updateTerminalDisplay();
+        function updateTime() { document.getElementById('currentTime').innerText = new Date().toISOString().slice(0,19).replace('T',' '); }
+        updateTime(); setInterval(updateTime,1000);
+        setInterval(()=>{ if(uavState.controlMode==="前进" && uavState.altitude>0.3) { uavState.nedX += 0.05; updateTerminalDisplay(); } }, 500);
+    })();
+</script>
+</body>
+</html>

@@ -227,6 +227,30 @@ class MainControl(SafeControl):
                     self.log.success("已降落")
                     return
             await asyncio.sleep(1)
+            
+    async def hover(self, second=1):
+        print(f"悬停 {second} 秒")
+        
+        async for position in self.drone.telemetry.position_velocity_ned():
+            self.current_n = position.position.north_m
+            self.current_e = position.position.east_m
+            self.current_h = -position.position.down_m
+            break
+        
+        current_yaw = await self.get_yaw()
+        
+        hover_position = PositionNedYaw(
+            self.current_n,
+            self.current_e,
+            -self.current_h,
+            current_yaw
+        )
+        
+        for _ in range(second * 10):
+            await self.drone.offboard.set_position_ned(hover_position)
+            await asyncio.sleep(0.5)
+            
+        print("悬停结束")
 
     async def arm(self):
         self.log.info("解锁电机")
