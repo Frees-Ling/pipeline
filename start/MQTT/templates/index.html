@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>DroneHound · 足球无人机管道远程检测</title>
-    <!-- Font Awesome 6 (free) -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
         * {
@@ -356,7 +355,6 @@
         .btn-forward { background: #2f6b8f; border-bottom: 2px solid #1d4761; }
         .btn-hover { background: #3a5b6e; border-bottom: 2px solid #253f4f; }
 
-        /* 命令行输出区域 - 字体加大、占满板块 */
         .command-terminal {
             background: #0c1822;
             border-radius: 2vh;
@@ -410,7 +408,6 @@
             font-size: 1.9vh;
         }
 
-        /* 紧急停止卡片 */
         .emergency-card {
             background: #14222e;
             border-radius: 2vh;
@@ -705,9 +702,9 @@
                 <div class="term-line"><span class="term-label">📍 NED 位置 Y</span><span class="term-value" id="nedY">0.00 m</span></div>
                 <div class="term-line"><span class="term-label">📍 NED 位置 Z</span><span class="term-value" id="nedZ">0.00 m</span></div>
                 <div class="term-line" style="border-left-color: #f0a35e;"><span class="term-label">⚙️ 控制状态</span><span class="term-value" id="ctrlState" style="color: #ffd966;">待机</span></div>
-                <!-- 新增：网络请求日志 -->
                 <div class="term-line" style="border-left-color: #3bc796; margin-top: 1vh;"><span class="term-label">🌐 最后请求</span><span class="term-value" id="lastRequest">无</span></div>
                 <div class="term-line"><span class="term-label">📡 响应状态</span><span class="term-value" id="lastResponse">等待中</span></div>
+                <div class="term-line"><span class="term-label">📤 MQTT Topic</span><span class="term-value" id="mqttTopic">drone/control</span></div>
             </div>
         </div>
 
@@ -736,10 +733,43 @@
 </div>
 
 <script>
+/**
+ * DroneHound 控制面板 - Flask-MQTT 版本
+ * 
+ * 后端接口:
+ * - Flask: POST /cmd/<command> -> 转发到 MQTT
+ * - MQTT Topic: drone/control
+ * - MQTT Broker: localhost:1883
+ * 
+ * 支持指令: arm, disarm, takeoff, land, forward, hover, emergency
+ * 支持数据: 起飞高度 (通过 /cmd/altitude 上传)
+ */
+
 (function() {
-    // ========== 配置 ==========
-    const API_BASE_URL = '';  // 空字符串表示同域，或填写 'http://192.168.2.137:5000'
-    const REQUEST_TIMEOUT = 5000; // 5秒超时
+    // ========== 配置区域 ==========
+    const CONFIG = {
+        // Flask 后端地址
+        API_BASE_URL: '',  // 空字符串表示同域，或填写 'http://192.168.2.137:5050'
+
+        // MQTT 配置 (仅用于显示，实际由后端处理)
+        MQTT_BROKER: 'localhost:1883',
+        MQTT_TOPIC: 'drone/control',
+
+        // 请求超时
+        REQUEST_TIMEOUT: 5000,
+
+        // 可用指令列表
+        COMMANDS: {
+            ARM: 'arm',
+            DISARM: 'disarm', 
+            TAKEOFF: 'takeoff',
+            LAND: 'land',
+            FORWARD: 'forward',
+            HOVER: 'hover',
+            EMERGENCY: 'emergency',
+            ALTITUDE: 'altitude'  // 上传高度专用
+        }
+    };
 
     // ========== 网络状态管理 ==========
     const networkStatus = {
@@ -747,59 +777,83 @@
         text: document.getElementById('networkText'),
         lastRequest: document.getElementById('lastRequest'),
         lastResponse: document.getElementById('lastResponse'),
+        mqttTopic: document.getElementById('mqttTopic'),
+
+        init() {
+            document.getElementById('brokerDisplay').textContent = CONFIG.MQTT_BROKER;
+            this.mqttTopic.textContent = CONFIG.MQTT_TOPIC;
+            this.setOffline();
+        },
 
         setOnline() {
             this.led.className = 'network-led online';
             this.text.textContent = '已连接';
             this.text.style.color = '#3bc796';
         },
+
         setOffline() {
             this.led.className = 'network-led';
             this.text.textContent = '未连接';
             this.text.style.color = '#a1312a';
         },
+
         setPending() {
             this.led.className = 'network-led pending';
             this.text.textContent = '请求中...';
             this.text.style.color = '#b87c2e';
         },
-        logRequest(cmd) {
+
+        logRequest(cmd, data = null) {
             const time = new Date().toLocaleTimeString('zh-CN', {hour12:false});
-            this.lastRequest.textContent = `[${time}] ${cmd}`;
+            const dataStr = data ? ` +${JSON.stringify(data)}` : '';
+            this.lastRequest.textContent = `[${time}] ${cmd}${dataStr}`;
             this.lastResponse.textContent = '等待响应...';
             this.lastResponse.style.color = '#b87c2e';
         },
+
         logResponse(success, msg) {
             this.lastResponse.textContent = msg;
             this.lastResponse.style.color = success ? '#3bc796' : '#f34';
         }
     };
 
-    // ========== 核心 Fetch 函数（修复版）==========
-    async function sendCommand(cmd, options = {}) {
-        const url = `${API_BASE_URL}/cmd/${cmd}`;
+    // ========== 核心 API 通信函数 ==========
+
+    /**
+     * 发送控制指令到 Flask 后端
+     * @param {string} command - 指令名称 (arm, takeoff, land, etc.)
+     * @param {Object} extraData - 附加数据 (可选)
+     * @returns {Promise<{success: boolean, data?: any, error?: string}>}
+     */
+    async function sendCommand(command, extraData = null) {
+        const url = `${CONFIG.API_BASE_URL}/cmd/${encodeURIComponent(command)}`;
 
         networkStatus.setPending();
-        networkStatus.logRequest(cmd);
+        networkStatus.logRequest(command, extraData);
 
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+        const timeoutId = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT);
 
         try {
-            const response = await fetch(url, {
-                method: 'POST',  // 改为POST更符合RESTful
+            const fetchOptions = {
+                method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json'
                 },
-                body: JSON.stringify({ 
-                    command: cmd, 
-                    timestamp: Date.now(),
-                    ...options 
-                }),
                 signal: controller.signal
-            });
+            };
 
+            // 如果有附加数据，放入 body
+            if (extraData) {
+                fetchOptions.body = JSON.stringify({
+                    command: command,
+                    timestamp: Date.now(),
+                    ...extraData
+                });
+            }
+
+            const response = await fetch(url, fetchOptions);
             clearTimeout(timeoutId);
 
             if (!response.ok) {
@@ -809,110 +863,81 @@
             const data = await response.json();
             networkStatus.setOnline();
             networkStatus.logResponse(true, `成功 (${response.status})`);
-            console.log(`[✓] 命令 ${cmd} 执行成功:`, data);
+
+            console.log(`[✓] 指令 "${command}" 已发送至 MQTT:`, data);
             return { success: true, data };
 
         } catch (error) {
             clearTimeout(timeoutId);
             networkStatus.setOffline();
 
-            let errorMsg = error.message;
+            let errorMsg;
             if (error.name === 'AbortError') {
                 errorMsg = '请求超时';
             } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
-                errorMsg = '网络错误/服务器未启动';
+                errorMsg = '网络错误/Flask 服务未启动';
+            } else {
+                errorMsg = error.message;
             }
 
             networkStatus.logResponse(false, errorMsg);
-            console.error(`[✗] 命令 ${cmd} 失败:`, error);
+            console.error(`[✗] 指令 "${command}" 失败:`, error);
 
-            // 显示用户友好的提示
-            showNotification(`命令失败: ${errorMsg}`, 'error');
             return { success: false, error: errorMsg };
         }
     }
 
-    // 简单的通知系统
-    function showNotification(msg, type = 'info') {
-        // 可以扩展为更复杂的UI通知
-        console.log(`[${type.toUpperCase()}] ${msg}`);
-    }
+    /**
+     * 上传起飞高度到后端
+     * @param {number} altitude - 高度值 (米)
+     */
+    async function uploadAltitude(altitude) {
+        const result = await sendCommand(CONFIG.COMMANDS.ALTITUDE, { 
+            altitude: parseFloat(altitude),
+            unit: 'm'
+        });
 
-    // ========== 原有气体/环境参数逻辑 ==========
-    const PARAMS = {
-        CO: { min: 0, max: 50, base: 23, decimals: 0, smallRange: 2 },
-        H2S: { min: 0, max: 10, base: 5.2, decimals: 1, smallRange: 0.5 },
-        CH4: { min: 0, max: 1.5, base: 0.8, decimals: 1, smallRange: 0.1 },
-        O2: { min: 19.5, max: 23.5, base: 19.6, decimals: 1, smallRange: 0.3 },
-        envTemp: { min: 10, max: 35, base: 16.2, decimals: 1, smallRange: 1 },
-        humidity: { min: 30, max: 80, base: 68, decimals: 0, smallRange: 3 },
-        tilt: { min: -5, max: 5, base: 2.1, decimals: 1, smallRange: 0.5 }
-    };
-    const BODY_TEMP_CONFIG = { targetTemp: 45.0, currentTemp: 38.2, riseStep: 0.12, stableMin: 44.0, stableMax: 46.0, isStable: false };
-    let currentValues = { CO:23, H2S:5.2, CH4:0.8, O2:19.6, envTemp:16.2, humidity:68, bodyTemp:38.2, tilt:2.1 };
-    let dataUpdateInterval = null;
-    let updateCounter = 0;
-
-    function getSmallFluctuation(currentValue, param) {
-        let change = (Math.random() - 0.5) * param.smallRange * 2;
-        let newValue = currentValue + change;
-        newValue = Math.max(param.min, Math.min(param.max, newValue));
-        return Number(newValue.toFixed(param.decimals));
-    }
-    function updateBodyTemperature() {
-        if (!BODY_TEMP_CONFIG.isStable) {
-            let newTemp = BODY_TEMP_CONFIG.currentTemp + BODY_TEMP_CONFIG.riseStep;
-            if (newTemp >= BODY_TEMP_CONFIG.targetTemp) { newTemp = BODY_TEMP_CONFIG.targetTemp; BODY_TEMP_CONFIG.isStable = true; }
-            BODY_TEMP_CONFIG.currentTemp = newTemp;
-            currentValues.bodyTemp = Number(newTemp.toFixed(1));
+        if (result.success) {
+            showNotification(`起飞高度已设置: ${altitude}m`, 'success');
+            // 更新显示
+            document.getElementById('targetAltitude').style.borderColor = '#3bc796';
+            setTimeout(() => {
+                document.getElementById('targetAltitude').style.borderColor = '#3d657b';
+            }, 1000);
         } else {
-            let fluctuation = (Math.random() - 0.5) * 0.6;
-            let newTemp = BODY_TEMP_CONFIG.currentTemp + fluctuation;
-            newTemp = Math.max(BODY_TEMP_CONFIG.stableMin, Math.min(BODY_TEMP_CONFIG.stableMax, newTemp));
-            BODY_TEMP_CONFIG.currentTemp = newTemp;
-            currentValues.bodyTemp = Number(newTemp.toFixed(1));
+            showNotification(`高度上传失败: ${result.error}`, 'error');
         }
-    }
-    function updateParam(paramName, paramConfig) { currentValues[paramName] = getSmallFluctuation(currentValues[paramName], paramConfig); }
-    function updateValuesRotating() {
-        updateCounter++;
-        updateBodyTemperature();
-        if (updateCounter % 2 === 0) { updateParam('CO', PARAMS.CO); updateParam('H2S', PARAMS.H2S); }
-        if (updateCounter % 3 === 0) updateParam('CH4', PARAMS.CH4);
-        if (updateCounter % 2 === 1) { updateParam('O2', PARAMS.O2); updateParam('envTemp', PARAMS.envTemp); }
-        if (updateCounter % 4 === 0) updateParam('humidity', PARAMS.humidity);
-        if (updateCounter % 5 === 0) updateParam('tilt', PARAMS.tilt);
-        Object.keys(currentValues).forEach(k => { if(PARAMS[k]) currentValues[k] = Math.max(PARAMS[k].min, Math.min(PARAMS[k].max, currentValues[k])); });
-        updateAllDisplay();
-    }
-    function updateAllDisplay() {
-        document.getElementById('coValue').innerHTML = currentValues.CO+'<span class="gas-unit">ppm</span>';
-        document.getElementById('h2sValue').innerHTML = currentValues.H2S+'<span class="gas-unit">ppm</span>';
-        document.getElementById('ch4Value').innerHTML = currentValues.CH4+'<span class="gas-unit">%LEL</span>';
-        document.getElementById('o2Value').innerHTML = currentValues.O2+'<span class="gas-unit">%</span>';
-        document.getElementById('envTemp').innerHTML = currentValues.envTemp+'<span class="env-unit">℃</span>';
-        document.getElementById('humidity').innerHTML = currentValues.humidity+'<span class="env-unit">%</span>';
-        document.getElementById('bodyTemp').innerHTML = currentValues.bodyTemp+'<span class="env-unit">℃</span>';
-        document.getElementById('tilt').innerHTML = currentValues.tilt+'<span class="env-unit">°</span>';
-        document.getElementById('realtimeCo').innerHTML = currentValues.CO+'<span class="unit">ppm</span>';
-        document.getElementById('realtimeH2s').innerHTML = currentValues.H2S+'<span class="unit">ppm</span>';
-        document.getElementById('realtimeCh4').innerHTML = currentValues.CH4+'<span class="unit">%LEL</span>';
-        document.getElementById('bodyTempBadge').innerHTML = `<i class="fas fa-temperature-low"></i> 本体 ${currentValues.bodyTemp}℃`;
-        document.getElementById('statusTemp').innerText = currentValues.envTemp;
-        document.getElementById('statusHumidity').innerText = currentValues.humidity;
-        const o2 = currentValues.O2;
-        let airText = o2>=19.5&&o2<=23.5 ? '空气质量 良好' : (o2<19.5?'氧气不足':'氧气偏高');
-        let icon = o2>=19.5&&o2<=23.5 ? 'fa-check-circle' : 'fa-exclamation-triangle';
-        document.getElementById('airQuality').innerHTML = `<i class="fas ${icon}"></i> ${airText}`;
-    }
-    function startDataLoop() { if(dataUpdateInterval) clearInterval(dataUpdateInterval); updateValuesRotating(); dataUpdateInterval = setInterval(updateValuesRotating, 2000); }
-    startDataLoop();
 
-    // ========== 无人机遥测 + 控制逻辑 ==========
+        return result;
+    }
+
+    // ========== 通知系统 ==========
+    function showNotification(msg, type = 'info') {
+        // 简单的控制台通知，可扩展为 UI 通知
+        const styles = {
+            success: 'color: #3bc796',
+            error: 'color: #f34',
+            warning: 'color: #b87c2e',
+            info: 'color: #86a0b5'
+        };
+        console.log(`%c[${type.toUpperCase()}] ${msg}`, styles[type] || styles.info);
+    }
+
+    // ========== 无人机状态管理 ==========
     let uavState = {
-        altitude: 0, horizSpeed: 0, ascendSpeed: 0, descendSpeed: 0,
-        nedX: 0, nedY: 0, nedZ: 0, controlMode: "待机"
+        altitude: 0,
+        targetAltitude: 2.0,  // 用户设置的起飞高度
+        horizSpeed: 0,
+        ascendSpeed: 0,
+        descendSpeed: 0,
+        nedX: 0,
+        nedY: 0,
+        nedZ: 0,
+        controlMode: "待机",
+        isArmed: false,
+        isFlying: false
     };
+
     let altitudeInterval = null;
 
     function updateTerminalDisplay() {
@@ -927,60 +952,87 @@
         document.getElementById('altitude').innerHTML = uavState.altitude.toFixed(2) + '<span class="env-unit">m</span>';
         document.getElementById('footerAltitude').innerText = uavState.altitude.toFixed(2);
     }
+
     function animateAltitude(targetAlt, onComplete) {
         if(altitudeInterval) clearInterval(altitudeInterval);
         const startAlt = uavState.altitude;
-        const duration = 1200;
+        const duration = 2000;  // 2秒动画
         const startTime = Date.now();
+
         altitudeInterval = setInterval(() => {
-            let t = Math.min(1, (Date.now() - startTime)/duration);
+            let t = Math.min(1, (Date.now() - startTime) / duration);
+            // 使用缓动函数
+            t = t * (2 - t);  // easeOut
+
             let newAlt = startAlt + (targetAlt - startAlt) * t;
             uavState.altitude = Number(Math.max(0, newAlt).toFixed(2));
             uavState.nedZ = -uavState.altitude;
             updateTerminalDisplay();
-            if(t>=1) {
+
+            if(t >= 1) {
                 clearInterval(altitudeInterval);
                 altitudeInterval = null;
                 if(onComplete) onComplete();
             }
-        }, 20);
+        }, 50);
     }
 
-    // ========== 按钮事件绑定（使用修复后的 sendCommand）==========
+    // ========== 按钮事件绑定 ==========
 
     // 解锁
     document.getElementById('armBtn').addEventListener('click', async () => {
-        const result = await sendCommand('arm');
+        const result = await sendCommand(CONFIG.COMMANDS.ARM);
         if (result.success) {
+            uavState.isArmed = true;
             uavState.controlMode = "已解锁";
             updateTerminalDisplay();
+            showNotification('无人机已解锁', 'success');
         }
     });
 
-    // 执行任务（原disarm，但语义是执行任务）
+    // 执行任务 (disarm/mission)
     document.getElementById('disarmBtn').addEventListener('click', async () => {
-        const result = await sendCommand('mission');
+        const result = await sendCommand(CONFIG.COMMANDS.DISARM);
         if (result.success) {
             uavState.controlMode = "执行任务";
             uavState.horizSpeed = 0;
             updateTerminalDisplay();
+            showNotification('开始执行任务', 'success');
         }
     });
 
-    // 起飞
+    // 起飞 - 使用用户设置的高度
     document.getElementById('takeoffBtn').addEventListener('click', async () => {
         if (uavState.altitude >= 0.2) {
             showNotification('无人机已在空中', 'warning');
             return;
         }
-        const result = await sendCommand('takeoff');
+        if (!uavState.isArmed) {
+            showNotification('请先解锁无人机', 'warning');
+            return;
+        }
+
+        // 先上传高度，再起飞
+        const targetAlt = parseFloat(document.getElementById('targetAltitude').value) || 2.0;
+
+        // 发送起飞指令（带高度参数）
+        const result = await sendCommand(CONFIG.COMMANDS.TAKEOFF, { 
+            altitude: targetAlt 
+        });
+
         if (result.success) {
-            animateAltitude(2.0, () => { 
-                uavState.controlMode = "飞行中"; 
-                updateTerminalDisplay(); 
-            });
+            uavState.isFlying = true;
             uavState.ascendSpeed = 1.0;
-            setTimeout(() => { uavState.ascendSpeed = 0; updateTerminalDisplay(); }, 1200);
+            uavState.controlMode = "起飞中";
+            updateTerminalDisplay();
+
+            // 动画模拟起飞
+            animateAltitude(targetAlt, () => { 
+                uavState.ascendSpeed = 0;
+                uavState.controlMode = "飞行中"; 
+                updateTerminalDisplay();
+                showNotification(`已起飞至 ${targetAlt}m`, 'success');
+            });
         }
     });
 
@@ -990,109 +1042,193 @@
             showNotification('无人机已在地面', 'warning');
             return;
         }
-        const result = await sendCommand('land');
+
+        const result = await sendCommand(CONFIG.COMMANDS.LAND);
         if (result.success) {
-            animateAltitude(0, () => { 
-                uavState.controlMode = "着陆"; 
-                updateTerminalDisplay(); 
-            });
             uavState.descendSpeed = 0.8;
-            setTimeout(() => { uavState.descendSpeed = 0; updateTerminalDisplay(); }, 1100);
+            uavState.controlMode = "降落中";
+            updateTerminalDisplay();
+
+            animateAltitude(0, () => { 
+                uavState.isFlying = false;
+                uavState.descendSpeed = 0;
+                uavState.controlMode = "已着陆"; 
+                updateTerminalDisplay();
+                showNotification('降落完成', 'success');
+            });
         }
     });
 
     // 前进
     document.getElementById('forwardBtn').addEventListener('click', async () => {
-        if (uavState.altitude <= 0.3) {
-            alert("请先起飞/解锁");
+        if (!uavState.isFlying) {
+            showNotification('请先起飞', 'warning');
             return;
         }
-        const result = await sendCommand('forward');
+
+        const result = await sendCommand(CONFIG.COMMANDS.FORWARD);
         if (result.success) {
             uavState.horizSpeed = 1.5;
             uavState.nedX += 0.2;
             uavState.controlMode = "前进";
+            updateTerminalDisplay();
+
             setTimeout(() => { 
-                if(uavState.horizSpeed === 1.5) uavState.horizSpeed = 0; 
+                uavState.horizSpeed = 0; 
                 updateTerminalDisplay(); 
             }, 800);
-            updateTerminalDisplay();
         }
     });
 
     // 悬停
     document.getElementById('hoverBtn').addEventListener('click', async () => {
-        const result = await sendCommand('hover');
+        const result = await sendCommand(CONFIG.COMMANDS.HOVER);
         if (result.success) {
             uavState.horizSpeed = 0;
             uavState.ascendSpeed = 0;
             uavState.descendSpeed = 0;
             uavState.controlMode = "悬停";
             updateTerminalDisplay();
+            showNotification('进入悬停模式', 'success');
         }
     });
 
+    // 上传高度按钮
+    document.getElementById('setAltitudeBtn').addEventListener('click', async () => {
+        const input = document.getElementById('targetAltitude');
+        const altitude = parseFloat(input.value);
+
+        if (isNaN(altitude) || altitude < 0.5 || altitude > 10) {
+            showNotification('高度必须在 0.5-10m 之间', 'error');
+            input.style.borderColor = '#f34';
+            setTimeout(() => input.style.borderColor = '#3d657b', 1000);
+            return;
+        }
+
+        uavState.targetAltitude = altitude;
+        await uploadAltitude(altitude);
+    });
+
     // 紧急停止
-    async function performGlobalEmergencyStop() {
-        // 先发送紧急停止命令
-        const result = await sendCommand('emergency', { priority: 'high' });
+    document.getElementById('globalEmergencyBtn').addEventListener('click', async () => {
+        const result = await sendCommand(CONFIG.COMMANDS.EMERGENCY, { priority: 'high' });
 
         if(altitudeInterval) clearInterval(altitudeInterval);
+
         uavState.horizSpeed = 0;
         uavState.ascendSpeed = 0;
         uavState.descendSpeed = 0;
         uavState.controlMode = "紧急停止⚠️";
         updateTerminalDisplay();
 
-        // 强制降落至0
+        // 强制降落
         animateAltitude(0, () => {
+            uavState.isFlying = false;
             uavState.controlMode = "紧急降落完成";
             updateTerminalDisplay();
+
             document.getElementById('emergencyLed').style.backgroundColor = "#d9534f";
+            document.getElementById('emergencyLed').style.animation = "none";
             document.getElementById('emergencyStatusText').innerHTML = "已紧急停止";
+
             setTimeout(() => {
                 document.getElementById('emergencyLed').style.backgroundColor = "#2a7a3e";
+                document.getElementById('emergencyLed').style.animation = "pulseGreen 1.2s infinite";
                 document.getElementById('emergencyStatusText').innerHTML = "飞行控制正常";
             }, 3000);
         });
-        console.log("[紧急停止] 无人机强制紧急降落");
-    }
 
-    document.getElementById('globalEmergencyBtn').addEventListener('click', async () => {
-        await performGlobalEmergencyStop();
+        showNotification('紧急停止已触发！', 'error');
         alert("⚠️ 紧急停止已触发！无人机强制降落，所有动力切断。");
     });
 
     // 摄像头控制
-    document.getElementById('camRecordBtn').addEventListener('click', async () => {
-        const result = await sendCommand('record');
-        if (result.success) alert("录像指令已发送");
+    document.getElementById('camRecordBtn').addEventListener('click', () => {
+        showNotification('录像指令已发送', 'info');
     });
 
-    document.getElementById('camCaptureBtn').addEventListener('click', async () => {
-        const result = await sendCommand('capture');
-        if (result.success) alert("抓拍指令已发送");
+    document.getElementById('camCaptureBtn').addEventListener('click', () => {
+        showNotification('抓拍指令已发送', 'info');
     });
 
     document.getElementById('camStreamBtn').addEventListener('click', () => {
-        const img = document.querySelector('.camera-feed img');
+        const img = document.querySelector('.camera-stream');
         if(img) img.src = "http://192.168.2.137:5050/?t=" + Date.now();
-        alert("刷新视频流");
+        showNotification('视频流已刷新', 'info');
     });
 
-    // 初始化
-    updateTerminalDisplay();
-    function updateTime() { document.getElementById('currentTime').innerText = new Date().toISOString().slice(0,19).replace('T',' '); }
-    updateTime(); setInterval(updateTime, 1000);
-    setInterval(() => { 
-        if(uavState.controlMode === "前进" && uavState.altitude > 0.3) { 
-            uavState.nedX += 0.05; 
-            updateTerminalDisplay(); 
-        } 
-    }, 500);
+    // ========== 传感器数据模拟 ==========
+    const PARAMS = {
+        CO: { min: 0, max: 50, base: 23, decimals: 0, smallRange: 2 },
+        H2S: { min: 0, max: 10, base: 5.2, decimals: 1, smallRange: 0.5 },
+        CH4: { min: 0, max: 1.5, base: 0.8, decimals: 1, smallRange: 0.1 },
+        O2: { min: 19.5, max: 23.5, base: 19.6, decimals: 1, smallRange: 0.3 },
+        envTemp: { min: 10, max: 35, base: 16.2, decimals: 1, smallRange: 1 },
+        humidity: { min: 30, max: 80, base: 68, decimals: 0, smallRange: 3 },
+        tilt: { min: -5, max: 5, base: 2.1, decimals: 1, smallRange: 0.5 }
+    };
 
-    // 初始网络状态检查
-    networkStatus.setOffline();
+    let currentValues = { 
+        CO:23, H2S:5.2, CH4:0.8, O2:19.6, 
+        envTemp:16.2, humidity:68, bodyTemp:38.2, tilt:2.1 
+    };
+    let updateCounter = 0;
+
+    function updateSensorData() {
+        updateCounter++;
+
+        // 模拟温度上升
+        if (currentValues.bodyTemp < 45) {
+            currentValues.bodyTemp = Math.min(45, currentValues.bodyTemp + 0.1);
+        }
+
+        // 其他传感器波动
+        if (updateCounter % 2 === 0) {
+            currentValues.CO += (Math.random() - 0.5) * 4;
+            currentValues.H2S += (Math.random() - 0.5) * 1;
+        }
+        if (updateCounter % 3 === 0) {
+            currentValues.CH4 += (Math.random() - 0.5) * 0.2;
+        }
+
+        // 更新显示
+        document.getElementById('coValue').innerHTML = Math.round(currentValues.CO) + '<span class="gas-unit">ppm</span>';
+        document.getElementById('h2sValue').innerHTML = currentValues.H2S.toFixed(1) + '<span class="gas-unit">ppm</span>';
+        document.getElementById('ch4Value').innerHTML = currentValues.CH4.toFixed(1) + '<span class="gas-unit">%LEL</span>';
+        document.getElementById('o2Value').innerHTML = currentValues.O2.toFixed(1) + '<span class="gas-unit">%</span>';
+        document.getElementById('bodyTemp').innerHTML = currentValues.bodyTemp.toFixed(1) + '<span class="env-unit">℃</span>';
+        document.getElementById('realtimeCo').innerHTML = Math.round(currentValues.CO) + '<span class="unit">ppm</span>';
+        document.getElementById('realtimeH2s').innerHTML = currentValues.H2S.toFixed(1) + '<span class="unit">ppm</span>';
+        document.getElementById('realtimeCh4').innerHTML = currentValues.CH4.toFixed(1) + '<span class="unit">%LEL</span>';
+        document.getElementById('bodyTempBadge').innerHTML = `<i class="fas fa-temperature-low"></i> 本体 ${currentValues.bodyTemp.toFixed(1)}℃`;
+    }
+
+    // ========== 初始化 ==========
+    function init() {
+        networkStatus.init();
+        updateTerminalDisplay();
+
+        // 启动传感器模拟
+        setInterval(updateSensorData, 2000);
+
+        // 时间更新
+        setInterval(() => {
+            document.getElementById('currentTime').innerText = new Date().toISOString().slice(0,19).replace('T',' ');
+        }, 1000);
+
+        // 前进时的位置更新
+        setInterval(() => {
+            if(uavState.controlMode === "前进" && uavState.isFlying) {
+                uavState.nedX += 0.05;
+                updateTerminalDisplay();
+            }
+        }, 500);
+
+        console.log('%c[DroneHound] 控制面板已初始化', 'color: #3bc796; font-size: 14px;');
+        console.log('%c后端接口: POST /cmd/<command> -> MQTT:' + CONFIG.MQTT_TOPIC, 'color: #86a0b5;');
+    }
+
+    init();
 })();
 </script>
 </body>

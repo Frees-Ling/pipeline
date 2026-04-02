@@ -1,6 +1,14 @@
 import sys
-from pathlib import Path
 import paho.mqtt.client as mqtt
+from pathlib import Path
+
+from ways.tool import MainControl
+
+from mavsdk import System
+from mavsdk.offboard import OffboardError, PositionNedYaw
+
+control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
+
 sys.path.append(str(Path(__file__).parent))
 
 from ways import tool

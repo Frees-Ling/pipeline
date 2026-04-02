@@ -81,6 +81,65 @@ class MainControl(SafeControl):
         except Exception as e:
             self.log.error("参数获取失败")
             self.log.debug(str(e))
+            
+    async def turn_to_yaw(self, target_yaw, step=10):
+        current_yaw = await self.get_yaw()
+        self.log.info(f"当前航向：{current_yaw}")
+
+        delta_yaw = target_yaw - current_yaw
+
+        if delta_yaw > 180:
+            delta_yaw -= 360
+        elif delta_yaw < -180:
+            delta_yaw += 360
+
+        if delta_yaw < 0:
+            self.log.info(f"要到达目标航向，需要逆时针旋转 {-delta_yaw:.2f}°")
+        else:
+            self.log.info(f"要到达目标航向，需要顺时针旋转 {delta_yaw:.2f}°")
+            
+        if abs(delta_yaw) <= 2:
+            self.log.info("已经在大致目标航向，无需旋转")
+            return
+        
+        remaining = delta_yaw
+        
+        while abs(remaining) >= 2:
+            rotation = step if remaining > 0 else -step
+            if abs(rotation) > abs(remaining):
+                rotation = remaining
+                
+            intermediate_yaw = current_yaw + rotation
+            
+            if intermediate_yaw > 180:
+                intermediate_yaw -= 360
+            elif intermediate_yaw < 180:
+                intermediate_yaw += 360
+                
+            rotate_position = PositionNedYaw(
+                self.current_n,
+                self.current_e,
+                -self.current_h,
+                intermediate_yaw
+            )
+            
+            for _ in range(10):
+                await self.drone.offboard.set_position_ned(rotate_position)
+                await asyncio.sleep(0.1)
+                
+            await asyncio.sleep(2.0)
+            
+            current_yaw = await self.get_yaw()
+            remaining = target_yaw - current_yaw
+            
+            if remaining > 180:
+                remaining -= 360
+            elif remaining < -180:
+                remaining += 360
+                
+            self.log.info(f"当前航向： {current_yaw:.2f}, 剩余： {remaining:.2f}")
+            
+        self.log.success(f"旋转完成，当前航向： {await self.get_yaw():.2f}")
 
     async def connect(self):
         connection_string = f"serial://{self.port}:{self.baudrate}"
@@ -268,7 +327,9 @@ async def main():
         await control.safe_run(control.limit_velocity(), "参数读取")
         await control.safe_run(control.arm(), "解锁")
         await control.safe_run(control.takeoff(1.0), "起飞")
+        await control.safe_run(control.hover(second=1),"悬停")
         await control.safe_run(control.forword(2.0), "前进")
+        await control.safe_run(control.hover(second=1),"悬停")
         await control.safe_run(control.land(), "降落")
         await control.safe_run(control.disarm(), "上锁")
 
