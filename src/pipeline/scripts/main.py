@@ -26,7 +26,7 @@ class MainControl:
             print(f"获取航向角失败：{e}")
             return 0.0
     
-    async def limit_velocity(self, MAX_XY=0.4, MAX_UP=0.5, MAX_DN=0.3):
+    async def limit_velocity(self):
         try:
             R_MAX_XY = await self.drone.param.get_param_float("MPC_XY_VEL_MAX")
             R_MAX_UP = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_UP")
@@ -35,32 +35,7 @@ class MainControl:
             print("========调试信息=========")
             print(f"最大水平速度： {R_MAX_XY}")
             print(f"最大上升速度： {R_MAX_UP}")
-            print(f"最大下降速度： {R_MAX_DN}")
-            
-            if R_MAX_XY != MAX_XY:
-                self.drone.param.set_param_float("MPC_XY_VEL_MAX", MAX_XY)
-                R_MAX_XY = await self.drone.param.get_param_float("MPC_XY_VEL_MAX")
-                if R_MAX_XY == MAX_XY:
-                    print("参数修改成功！")
-                else:
-                    raise Exception("参数修改失败！")
-                    
-            if R_MAX_UP != MAX_UP:
-                self.drone.param.set_param_float("MPC_Z_VEL_MAX_UP", MAX_UP)
-                R_MAX_UP = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_UP")
-                if R_MAX_UP == MAX_UP:
-                    print("参数修改成功！")
-                else:
-                    raise Exception("参数修改失败！")
-                    
-            if R_MAX_DN != MAX_DN:
-                self.drone.param.set_param_float("MPC_Z_VEL_MAX_DN", MAX_DN)
-                R_MAX_DN = await self.drone.param.get_param_float("MPC_Z_VEL_MAX_DN")
-                if R_MAX_DN == MAX_DN:
-                    print("参数修改成功！")
-                else:
-                    raise Exception("参数修改失败！")
-                    
+            print(f"最大下降速度： {R_MAX_DN}")                
         except Exception as e:
             print(f"参数修改失败")
             print(f"错误类型： {type(e).__name__}")
@@ -178,20 +153,16 @@ class MainControl:
     async def forword(self, distance):
         print(f"前进: {distance}")
         
-        x = self.current_h
-        
         async for position in self.drone.telemetry.position_velocity_ned():
             self.current_n = position.position.north_m
             self.current_e = position.position.east_m
-            self.current_h = position.position.down_m
             break
         
-        current_yaw = self.get_yaw()
+        current_yaw = await self.get_yaw()
         
         print(f"当前位置： \
               North:{self.current_n}, \
               East: {self.current_e}, \
-              Height: {self.current_h}, \
               Yaw: {current_yaw}")
         
         rad = math.radians(current_yaw)
@@ -199,9 +170,9 @@ class MainControl:
         target_east = self.current_e + distance * math.sin(rad)
         
         target_position = PositionNedYaw(
-            self.current_n,
-            self.current_e,
-            -x,
+            target_north,
+            target_east,
+            -self.current_h,
             current_yaw
         )
         
@@ -210,11 +181,12 @@ class MainControl:
             await asyncio.sleep(0.1)
             
             async for pos in self.drone.telemetry.position_velocity_ned():
-                self.current_n = pos.position.north_m
-                self.current_e = pos.position.east_m
+                current_n = pos.position.north_m
+                current_e = pos.position.east_m
                 
                 remaining = math.sqrt(
-                    (self.current_n - target_north) ** 2 + (self.current_e - target_east) ** 2
+                    (current_n - target_north) ** 2 + 
+                    (current_e - target_east) ** 2
                 )
                 
                 if remaining < 0.1:
@@ -302,16 +274,16 @@ class MainControl:
             
         print(f"旋转完成，当前航向： {await self.get_yaw():.2f}")
             
-    async def hover(self, second=1.0):
+    async def hover(self, second=1):
         print(f"悬停 {second} 秒")
         
         async for position in self.drone.telemetry.position_velocity_ned():
             self.current_n = position.position.north_m
             self.current_e = position.position.east_m
-            self.current_h = position.position.down_m
+            self.current_h = -position.position.down_m
             break
         
-        current_yaw = self.get_yaw()
+        current_yaw = await self.get_yaw()
         
         hover_position = PositionNedYaw(
             self.current_n,
@@ -337,7 +309,7 @@ class MainControl:
         await asyncio.sleep(2)
     
 async def main():
-    control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
+    control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
     
     print("=" * 60)
     print(" START TEST ")
@@ -357,13 +329,13 @@ async def main():
         await control.takeoff(height=1.0)
         
         print("\n 悬停")
-        await control.hover(second=5.0)
+        await control.hover()
         
         print("\n 前进")
         await control.forword(distance=2.0)
         
         print("\n 悬停")
-        await control.hover(second=5.0)
+        await control.hover()
         
         print("\n 降落")
         await control.land()
@@ -375,8 +347,8 @@ async def main():
         print("TEST OVERRRRRRRRRRRRRRRRRRRRRRRRRRRRR!")
         print("=" * 60)
         
-    except Exception as e:
-        print(f"ERROR: {e}")
+    except:
+        pass
         
 if __name__ == "__main__":
     asyncio.run(main())

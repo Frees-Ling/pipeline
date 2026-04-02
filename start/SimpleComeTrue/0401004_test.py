@@ -12,7 +12,7 @@ from mavsdk.offboard import PositionNedYaw, OffboardError
 class SimpleNEDControl:
     """简单的 NED 控制类"""
     
-    def __init__(self, port="COM8", baudrate=115200):
+    def __init__(self, port="/dev/cu.usbserial-110", baudrate=115200):
         self.port = port
         self.baudrate = baudrate
         self.drone = System()
@@ -384,7 +384,7 @@ class SimpleNEDControl:
 
 async def main():
     """主函数"""
-    controller = SimpleNEDControl(port="COM8", baudrate=115200)
+    controller = SimpleNEDControl(port="/dev/cu.usbserial-110", baudrate=115200)
     await controller.run_demo()
 
 
