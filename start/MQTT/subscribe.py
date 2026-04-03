@@ -1,41 +1,95 @@
 import sys
+import asyncio
+import json
 import paho.mqtt.client as mqtt
 from pathlib import Path
 
 from ways.tool import MainControl
 
-from mavsdk import System
-from mavsdk.offboard import OffboardError, PositionNedYaw
+sys.path.append(str(Path(__file__).parent))
 
 control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
 
-sys.path.append(str(Path(__file__).parent))
-
-from ways import tool
-
-control = tool.MainControl()
-
 BROKER = "localhost"
 TOPIC = "drone/control"
+
+# 全局事件循环
+loop = asyncio.get_event_loop()
 
 def on_connect(client, userdata, flags, rc):
     print("✅ 已连接 MQTT")
     client.subscribe(TOPIC)
 
 def on_message(client, userdata, msg):
-    command = msg.payload.decode()
-    print(f"📩 收到指令: {command}")
+    payload = msg.payload.decode()
+    print(f"📩 收到指令: {payload}")
 
-    if command == "takeoff":
-        print("🚁 起飞逻辑")
-    elif command == "forward":
-        print("➡️ 前进逻辑")
-    elif command == "land":
-        print("🛬 降落逻辑")
+    try:
+        # 尝试解析为JSON
+        data = json.loads(payload)
+        command = data.get('command', payload)
+        extra = data
+    except json.JSONDecodeError:
+        command = payload
+        extra = {}
+
+    # 在事件循环中运行异步任务
+    asyncio.run_coroutine_threadsafe(handle_command(command, extra), loop)
+
+async def handle_command(command, extra):
+    try:
+        print(f"🔄 开始执行指令: {command}")
+        if command == "arm":
+            print("🔓 执行解锁")
+            await control.connect()  # 连接无人机
+            await control.arm()
+            print("✅ 解锁成功")
+        elif command == "disarm":
+            print("🔒 执行上锁")
+            await control.disarm()
+            print("✅ 上锁成功")
+        elif command == "takeoff":
+            height = extra.get('altitude', 1.0)
+            print(f"🚁 执行起飞，高度: {height}m")
+            await control.takeoff(height=height)
+            print("✅ 起飞成功")
+        elif command == "forward":
+            distance = extra.get('distance', 1.0)  # 默认1m
+            print(f"➡️ 执行前进，距离: {distance}m")
+            await control.forword(distance)
+            print("✅ 前进成功")
+        elif command == "land":
+            print("🛬 执行降落")
+            await control.land()
+            print("✅ 降落成功")
+        elif command == "hover":
+            seconds = extra.get('seconds', 1)
+            print(f"⏸️ 执行悬停，时间: {seconds}s")
+            await control.hover(seconds)
+            print("✅ 悬停成功")
+        elif command == "emergency":
+            print("🚨 执行紧急停止")
+            await control.land()  # 紧急降落
+            print("✅ 紧急停止成功")
+        else:
+            print(f"❓ 未知指令: {command}")
+        print(f"🏁 指令 {command} 执行完成")
+    except Exception as e:
+        print(f"❌ 执行指令失败: {command}, 错误: {e}")
+        import traceback
+        traceback.print_exc()
 
 client = mqtt.Client(protocol=mqtt.MQTTv311)
 client.on_connect = on_connect
 client.on_message = on_message
 
 client.connect(BROKER, 1883, 60)
-client.loop_forever()
+
+# 启动异步任务来运行无人机连接等
+async def main():
+    print("🚀 启动无人机控制系统")
+    # 这里可以添加初始化代码
+    client.loop_forever()
+
+if __name__ == '__main__':
+    asyncio.run(main())

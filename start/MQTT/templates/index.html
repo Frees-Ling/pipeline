@@ -668,6 +668,13 @@
                 <button class="drone-btn btn-hover" id="hoverBtn"><i class="fas fa-pause-circle"></i> 悬停</button>
                 <button class="drone-btn btn-land" id="landBtn"><i class="fas fa-arrow-down"></i> 降落</button>
             </div>
+            <div style="margin-top: 0.6vh; display: flex; gap: 1vw; align-items: center; justify-content: center;">
+                <label for="targetAltitude" style="color:#4c748b; font-size: 1.4vh;">起飞高度(m):</label>
+                <input type="number" id="targetAltitude" value="2.0" min="0.5" max="10" step="0.1" style="width: 4vw; padding: 0.2vh 0.5vw; border: 1px solid #3d657b; border-radius: 0.5vh; background: #1f2e3c; color: white; text-align: center; font-size: 1.4vh;">
+                <button id="setAltitudeBtn" style="padding: 0.2vh 0.8vw; background: #3bc796; color: white; border: none; border-radius: 0.5vh; cursor: pointer; font-size: 1.2vh;">设置</button>
+                <label for="forwardDistance" style="color:#4c748b; font-size: 1.4vh;">前进距离(m):</label>
+                <input type="number" id="forwardDistance" value="1.0" min="0.1" max="5" step="0.1" style="width: 4vw; padding: 0.2vh 0.5vw; border: 1px solid #3d657b; border-radius: 0.5vh; background: #1f2e3c; color: white; text-align: center; font-size: 1.4vh;">
+            </div>
             <div style="margin-top: 0.6vh; color:#4c748b; font-size: 1.6vh; text-align: center;">
                 <i class="fas fa-road"></i> 飞行里程 128m · 姿态稳定
             </div>
@@ -1066,10 +1073,12 @@
             return;
         }
 
-        const result = await sendCommand(CONFIG.COMMANDS.FORWARD);
+        const distance = parseFloat(document.getElementById('forwardDistance').value) || 1.0;
+
+        const result = await sendCommand(CONFIG.COMMANDS.FORWARD, { distance: distance });
         if (result.success) {
             uavState.horizSpeed = 1.5;
-            uavState.nedX += 0.2;
+            uavState.nedX += distance;
             uavState.controlMode = "前进";
             updateTerminalDisplay();
 

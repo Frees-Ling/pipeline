@@ -1,0 +1,7 @@
+[tool.mypy]
+# 忽略没有类型的第三方库（解决你现在的问题）
+ignore_missing_imports = true
+# 忽略整个 mavsdk 库的类型检查
+[[tool.mypy.overrides]]
+module = "mavsdk.*"
+ignore_imports = true
