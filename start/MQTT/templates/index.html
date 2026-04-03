@@ -3,1281 +3,1360 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>DroneHound · 足球无人机管道远程检测</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <title>DroneHound · 无人机实时控制面板</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <style>
+        :root {
+            --bg: #09131c;
+            --panel: #10202d;
+            --panel-alt: #142938;
+            --panel-soft: #0d1a25;
+            --border: #264256;
+            --text: #edf5ff;
+            --muted: #8da9be;
+            --accent: #35c28d;
+            --accent-strong: #0f8f65;
+            --warn: #ffb04c;
+            --danger: #e44c4c;
+            --info: #57b0ff;
+            --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+        }
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
-            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
 
         body {
-            background: #0b1219;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
+            min-height: 100vh;
+            background:
+                radial-gradient(circle at top right, rgba(53, 194, 141, 0.12), transparent 28%),
+                radial-gradient(circle at bottom left, rgba(87, 176, 255, 0.12), transparent 32%),
+                linear-gradient(145deg, #071018 0%, #0a1621 42%, #09131c 100%);
+            color: var(--text);
+            font-family: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            overflow-x: hidden;
+        }
+
+        .floating-status {
+            position: fixed;
+            top: 18px;
+            right: 18px;
+            z-index: 1000;
             display: flex;
             align-items: center;
-            justify-content: center;
+            gap: 12px;
+            padding: 12px 16px;
+            min-width: 220px;
+            border: 1px solid rgba(53, 194, 141, 0.25);
+            border-radius: 16px;
+            background: rgba(9, 19, 28, 0.88);
+            backdrop-filter: blur(12px);
+            box-shadow: var(--shadow);
+        }
+
+        .network-led {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--danger);
+            box-shadow: 0 0 0 transparent;
+            flex-shrink: 0;
+        }
+
+        .network-led.online {
+            background: var(--accent);
+            box-shadow: 0 0 14px rgba(53, 194, 141, 0.85);
+        }
+
+        .network-led.pending {
+            background: var(--warn);
+            animation: blink 1s infinite;
+            box-shadow: 0 0 14px rgba(255, 176, 76, 0.75);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.9); }
+        }
+
+        .network-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .network-title {
+            color: var(--text);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .network-subtitle {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .page {
+            min-height: 100vh;
+            padding: 86px 20px 20px;
         }
 
         .dashboard {
-            width: 100vw;
-            height: 100vh;
-            background: #0f1a24;
-            padding: 1.5vh 1.5vw;
-            display: flex;
-            flex-direction: row;
-            gap: 1.5vh 1.5vw;
-            overflow: hidden;
-            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05);
-        }
-
-        .main-content {
-            flex: 7;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5vh;
-            overflow: hidden;
-            min-width: 0;
-        }
-
-        .right-panel {
-            flex: 3;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5vh;
-            overflow: hidden;
-            min-width: 0;
-        }
-
-        .header {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            flex-shrink: 0;
-            background: #14222e;
-            border-radius: 2vh;
-            padding: 1vh 1.5vw;
-            border: 1px solid #253a49;
-        }
-        .logo-icon {
-            background: #1e2b3a;
-            width: 5vh;
-            height: 5vh;
-            min-width: 40px;
-            min-height: 40px;
-            border-radius: 1.5vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #3bc796;
-            font-size: 2.8vh;
-            box-shadow: 0 8px 18px -6px #00000055;
-        }
-        .header h1 {
-            color: white;
-            font-weight: 600;
-            font-size: 3.2vh;
-            letter-spacing: -0.5px;
-            white-space: nowrap;
-        }
-        .header h1 span {
-            color: #a0bbd0;
-            font-weight: 400;
-            font-size: 1.8vh;
-            margin-left: 1vw;
-            background: #1f2e3c;
-            padding: 0.3vh 1vw;
-            border-radius: 3vh;
-            vertical-align: middle;
-        }
-
-        .grid-2col {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.5vh;
-            flex-shrink: 0;
+            grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr);
+            gap: 18px;
+            align-items: stretch;
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            min-width: 0;
         }
 
         .card {
-            background: #14222e;
-            border-radius: 2vh;
-            padding: 1.5vh 1.2vw;
-            border: 1px solid #253a49;
-            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
-            backdrop-filter: blur(2px);
-            height: 100%;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
+            background: linear-gradient(180deg, rgba(20, 41, 56, 0.96), rgba(12, 25, 35, 0.96));
+            border: 1px solid rgba(38, 66, 86, 0.95);
+            border-radius: 22px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
         }
-        .card-title {
-            color: #86a0b5;
-            text-transform: uppercase;
-            font-size: 1.6vh;
-            letter-spacing: 1px;
-            font-weight: 600;
-            margin-bottom: 1.2vh;
+
+        .card-inner {
+            padding: 18px;
+        }
+
+        .header-card {
+            position: relative;
+        }
+
+        .header-card::after {
+            content: "";
+            position: absolute;
+            inset: auto 0 0;
+            height: 4px;
+            background: linear-gradient(90deg, rgba(53, 194, 141, 0.8), rgba(87, 176, 255, 0.4));
+        }
+
+        .hero {
             display: flex;
             align-items: center;
-            gap: 0.4vw;
+            justify-content: space-between;
+            gap: 16px;
         }
-        .card-title i {
-            font-size: 2vh;
-            color: #3bc796;
+
+        .hero-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .logo {
+            width: 58px;
+            height: 58px;
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            color: #d7fff1;
+            background: linear-gradient(135deg, rgba(53, 194, 141, 0.35), rgba(14, 88, 73, 0.95));
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+        }
+
+        .hero-text h1 {
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+
+        .hero-text p {
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .hero-badge {
+            padding: 10px 14px;
+            border-radius: 999px;
+            background: rgba(12, 27, 38, 0.8);
+            border: 1px solid rgba(83, 140, 177, 0.28);
+            color: #b7dbf2;
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            color: #dfeeff;
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 0.02em;
+        }
+
+        .section-title i {
+            color: var(--accent);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
         }
 
         .gas-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1vh;
-        }
-        .gas-item {
-            border-left: 0.3vh solid #2b4a5f;
-            padding-left: 0.8vw;
-        }
-        .gas-name {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            color: #bfd5e6;
-            font-weight: 500;
-            font-size: 1.8vh;
-        }
-        .gas-name small {
-            color: #6f8da3;
-            font-size: 1.3vh;
-            font-weight: 400;
-        }
-        .gas-value {
-            font-size: 3.8vh;
-            font-weight: 600;
-            color: white;
-            line-height: 1.2;
-            margin-top: 2px;
-        }
-        .gas-unit {
-            font-size: 1.5vh;
-            color: #86a0b5;
-            margin-left: 4px;
-        }
-        .gas-range {
-            font-size: 1.3vh;
-            color: #5b7991;
-            margin-top: 2px;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
         }
 
-        .env-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.8vh 1.2vw;
-            margin-top: 0.3vh;
-        }
+        .gas-item,
         .env-item {
-            min-width: 7vw;
+            padding: 14px;
+            border-radius: 16px;
+            background: rgba(7, 18, 27, 0.62);
+            border: 1px solid rgba(48, 78, 98, 0.8);
         }
+
+        .gas-name,
         .env-label {
-            color: #8da9c2;
-            font-size: 1.5vh;
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            margin-bottom: 2px;
-        }
-        .env-label i {
-            color: #3bc796;
-            width: 1.8vh;
-        }
-        .env-number {
-            color: white;
-            font-size: 3.4vh;
-            font-weight: 600;
-            letter-spacing: -0.5px;
-        }
-        .env-unit {
-            color: #86a0b5;
-            font-size: 1.5vh;
-            margin-left: 4px;
-        }
-
-        .camera-card {
-            flex: 1;
-            min-height: 0;
-            padding: 0.8vh 0.8vw;
-            display: flex;
-            flex-direction: column;
-        }
-        .camera-content {
-            display: flex;
-            gap: 1vw;
-            align-items: center;
-            height: 100%;
-            flex: 1;
-            min-height: 0;
-        }
-        .camera-feed {
-            flex: 2;
-            background: #0b151e;
-            border-radius: 1.8vh;
-            aspect-ratio: 16/9;
-            background-image: linear-gradient(145deg, #1d3140 0%, #0c1a24 90%);
-            border: 2px solid #2c4456;
-            box-shadow: inset 0 0 3vh #00000060;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            overflow: hidden;
-            height: 100%;
-        }
-        .feed-label {
-            position: absolute;
-            top: 1vh;
-            left: 1vw;
-            color: white;
-            background: #07131ccc;
-            backdrop-filter: blur(4px);
-            padding: 0.2vh 1vw;
-            border-radius: 3vh;
-            font-size: 1.4vh;
-            border: 1px solid #3d657b;
-            z-index: 10;
-        }
-        .feed-footer {
-            position: absolute;
-            bottom: 1vh;
-            right: 1.2vw;
-            background: #1b3343dd;
-            color: white;
-            padding: 0.2vh 1.2vw;
-            border-radius: 4vh;
-            font-size: 1.5vh;
-            border: 1px solid #4081a0;
-            z-index: 10;
-        }
-        .feed-icon {
-            font-size: 6vh;
-            color: #2f556b;
-            opacity: 0.6;
-            z-index: 1;
-        }
-        .cam-control-bar {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 0.8vh;
-            gap: 0.6vw;
-        }
-        .cam-btn {
-            flex: 1;
-            background: #1f3a48;
-            border: none;
-            color: #c4e2ff;
-            padding: 0.6vh 0;
-            border-radius: 2vh;
-            font-size: 1.4vh;
-            cursor: pointer;
-            transition: 0.1s;
-            font-weight: 600;
-            border: 1px solid #2e5a70;
-        }
-        .cam-btn:active { transform: scale(0.96); background: #2d556b; }
-
-        .detection-point {
-            flex: 1;
-            background: #1c2d3b;
-            border-radius: 1.8vh;
-            padding: 1.2vh 1vw;
-            text-align: center;
-            border: 1px solid #3c5567;
-            box-shadow: 0 1vh 2vh -1vh black;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            height: 100%;
-        }
-        .detection-point h3 {
-            color: #c4d9ec;
-            font-weight: 500;
-            font-size: 2vh;
-            margin-bottom: 0.8vh;
-        }
-        .detection-point .placeholder {
-            background: #0f202d;
-            border-radius: 2vh;
-            padding: 1.2vh 0.2vw;
-            color: #3f657b;
-            font-size: 1.8vh;
-            border: 1px dashed #3f657b;
-        }
-        .detection-point i {
-            font-size: 3vh;
-            color: #3f7a97;
-            margin-bottom: 0.3vh;
-        }
-
-        .control-panel {
-            background: #14222e;
-            border-radius: 2vh;
-            padding: 1.5vh 1.2vw;
-            border: 1px solid #253a49;
-            margin-top: 0;
-            width: 100%;
-        }
-        .ctrl-btn-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 1vh;
-            margin: 1.2vh 0;
-        }
-        .drone-btn {
-            border: none;
-            color: white;
-            font-weight: 700;
-            font-size: 1.8vh;
-            padding: 1.2vh 0;
-            border-radius: 2vh;
-            cursor: pointer;
-            transition: 0.07s;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            box-shadow: 0 0.3vh 0 rgba(0,0,0,0.4);
-        }
-        .drone-btn:active { transform: translateY(0.2vh); box-shadow: 0 0.1vh 0 rgba(0,0,0,0.4); }
-        .drone-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .btn-arm { background: #2c6e5c; border-bottom: 2px solid #1f4e41; }
-        .btn-disarm { background: #7a5a2e; border-bottom: 2px solid #5a3e1f; }
-        .btn-takeoff { background: #2a7a3e; border-bottom: 2px solid #1a4a2a; }
-        .btn-land { background: #b87c2e; border-bottom: 2px solid #7a521e; }
-        .btn-forward { background: #2f6b8f; border-bottom: 2px solid #1d4761; }
-        .btn-hover { background: #3a5b6e; border-bottom: 2px solid #253f4f; }
-
-        .command-terminal {
-            background: #0c1822;
-            border-radius: 2vh;
-            border: 1px solid #2a4658;
-            padding: 1.2vh 1vw;
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-        .terminal-header {
-            display: flex;
-            align-items: center;
-            gap: 0.5vw;
-            color: #3bc796;
-            font-size: 1.8vh;
-            border-bottom: 1px solid #253f50;
-            padding-bottom: 0.6vh;
-            margin-bottom: 1vh;
-        }
-        .terminal-content {
-            font-family: 'Monaco', 'Menlo', monospace;
-            font-size: 1.9vh;
-            color: #b0e0ff;
-            background: #07131c;
-            padding: 1vh 1vw;
-            border-radius: 1.2vh;
-            display: flex;
-            flex-direction: column;
-            gap: 0.9vh;
-            height: 100%;
-            overflow-y: auto;
-            flex: 1;
-        }
-        .term-line {
-            display: flex;
-            justify-content: space-between;
-            border-left: 2px solid #3bc796;
-            padding-left: 0.8vw;
-            margin: 0.2vh 0;
-        }
-        .term-label {
-            color: #7b9eb8;
-            font-weight: 500;
-            font-size: 1.8vh;
-        }
-        .term-value {
-            color: #eef5ff;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            font-size: 1.9vh;
-        }
-
-        .emergency-card {
-            background: #14222e;
-            border-radius: 2vh;
-            padding: 1.5vh 1.2vw;
-            border: 1px solid #253a49;
-            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            gap: 1.2vh;
-        }
-        .emergency-btn {
-            background: #a1312a;
-            border: none;
-            color: white;
-            font-weight: 800;
-            font-size: 3.8vh;
-            padding: 2vh 0;
-            border-radius: 3vh;
-            width: 100%;
-            cursor: pointer;
-            text-transform: uppercase;
-            letter-spacing: 3px;
-            transition: 0.05s linear;
-            box-shadow: 0 0.8vh 0 #4f1c18;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 1vw;
-        }
-        .emergency-btn:active {
-            transform: translateY(0.4vh);
-            box-shadow: 0 0.2vh 0 #4f1c18;
-        }
-        .emergency-status {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 1vw;
-            background: #0f202b;
-            padding: 0.8vh 1vw;
-            border-radius: 3vh;
-            width: 100%;
-            font-size: 1.8vh;
-            color: #a0bbd0;
-        }
-        .emergency-led {
-            width: 1.2vh;
-            height: 1.2vh;
-            border-radius: 50%;
-            background-color: #2a7a3e;
-            box-shadow: 0 0 6px #3bc796;
-            animation: pulseGreen 1.2s infinite;
-        }
-        @keyframes pulseGreen {
-            0% { opacity: 0.4; transform: scale(0.8);}
-            100% { opacity: 1; transform: scale(1.2);}
-        }
-        .emergency-desc {
-            font-size: 1.5vh;
-            color: #7f9eb5;
-            text-align: center;
-        }
-
-        .right-card {
-            background: #14222e;
-            border-radius: 2vh;
-            padding: 1.5vh 1.2vw;
-            border: 1px solid #253a49;
-            box-shadow: 0 1.5vh 2.5vh -1.2vh #00000080;
-            flex: 0 0 auto;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            min-height: 0;
-        }
-
-        .realtime-gas-row {
-            display: flex;
-            gap: 1.2vw;
-            flex-wrap: wrap;
-            align-items: center;
-            justify-content: space-around;
-        }
-        .realtime-gas-item {
-            text-align: center;
-        }
-        .realtime-gas-item .gas {
-            color: #bfd5e6;
-            font-size: 1.8vh;
-            display: block;
-        }
-        .realtime-gas-item .value {
-            color: white;
-            font-size: 3.2vh;
-            font-weight: 600;
-        }
-        .temp-badge {
-            color: white;
-            background: #1f3f4f;
-            padding: 0.3vh 1.2vw;
-            border-radius: 3vh;
-            font-size: 1.7vh;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.3vw;
-        }
-        .air-quality-badge {
-            background: #1b3a2b;
-            padding: 0.3vh 1.5vw;
-            border-radius: 3vh;
-            color: #b3f0cf;
-            font-weight: 600;
-            font-size: 1.8vh;
-            border: 1px solid #44b47b;
-            white-space: nowrap;
-        }
-        hr {
-            border: 0.5px solid #253f50;
-            margin: 0.8vh 0;
-        }
-        .status-bar {
-            background: #0e1e2a;
-            border-radius: 3vh;
-            padding: 0.8vh 1.2vw;
-            border: 1px solid #2c485b;
-            display: flex;
-            align-items: center;
-            justify-content: space-around;
-            flex-wrap: wrap;
-            gap: 0.5vw;
-            margin-top: auto;
-        }
-        .status-item {
-            display: flex;
-            align-items: baseline;
-            gap: 0.3vw;
-            color: #89b9d6;
-            font-size: 1.6vh;
-        }
-        .status-item .value {
-            color: white;
-            font-size: 2.2vh;
-            font-weight: 600;
-        }
-        .small-note {
-            color: #466477;
-            font-size: 1.4vh;
-            display: flex;
-            justify-content: flex-end;
-            gap: 1vw;
-            margin-top: 0.5vh;
-        }
-
-        /* 网络状态指示器 */
-        .network-status {
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            background: #0f1a24;
-            border: 1px solid #253a49;
-            padding: 8px 12px;
-            border-radius: 8px;
-            font-size: 12px;
-            color: #86a0b5;
-            z-index: 1000;
+            color: var(--muted);
+            font-size: 14px;
             display: flex;
             align-items: center;
             gap: 8px;
         }
-        .network-led {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #a1312a;
+
+        .gas-value,
+        .env-number {
+            margin-top: 10px;
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
         }
-        .network-led.online { background: #2a7a3e; box-shadow: 0 0 6px #3bc796; }
-        .network-led.pending { background: #b87c2e; animation: blink 0.5s infinite; }
-        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+        .gas-unit,
+        .env-unit {
+            font-size: 14px;
+            margin-left: 6px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+
+        .gas-range {
+            margin-top: 6px;
+            color: #5d7a90;
+            font-size: 12px;
+        }
+
+        .env-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .status-strip {
+            margin-top: 14px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .status-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 999px;
+            background: rgba(7, 18, 27, 0.62);
+            border: 1px solid rgba(48, 78, 98, 0.8);
+        }
+
+        .camera-shell {
+            display: grid;
+            grid-template-columns: minmax(0, 2.1fr) minmax(220px, 1fr);
+            gap: 14px;
+        }
+
+        .camera-feed {
+            position: relative;
+            min-height: 320px;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid rgba(48, 78, 98, 0.9);
+            background: linear-gradient(140deg, #173244 0%, #09131c 100%);
+        }
+
+        .video-stream,
+        .camera-fallback {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        .video-stream {
+            object-fit: cover;
+            background: #08121a;
+        }
+
+        .camera-fallback {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 10px;
+            color: rgba(200, 223, 239, 0.75);
+            background:
+                radial-gradient(circle at top, rgba(87, 176, 255, 0.12), transparent 32%),
+                linear-gradient(180deg, #102231, #0a141d);
+            font-size: 18px;
+            text-align: center;
+        }
+
+        .camera-fallback i {
+            font-size: 46px;
+            color: rgba(87, 176, 255, 0.45);
+        }
+
+        .feed-chip {
+            position: absolute;
+            top: 14px;
+            left: 14px;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: rgba(7, 19, 28, 0.82);
+            border: 1px solid rgba(83, 140, 177, 0.36);
+            color: var(--text);
+            font-size: 13px;
+        }
+
+        .feed-footer {
+            position: absolute;
+            right: 14px;
+            bottom: 14px;
+            padding: 8px 12px;
+            border-radius: 999px;
+            background: rgba(7, 19, 28, 0.82);
+            border: 1px solid rgba(53, 194, 141, 0.25);
+            color: #c4ecdf;
+            font-size: 13px;
+        }
+
+        .camera-side {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .detection-point {
+            flex: 1;
+            padding: 18px;
+            border-radius: 20px;
+            background: rgba(7, 18, 27, 0.62);
+            border: 1px solid rgba(48, 78, 98, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 10px;
+            text-align: center;
+        }
+
+        .detection-point i {
+            color: var(--info);
+            font-size: 32px;
+        }
+
+        .detection-point h3 {
+            font-size: 20px;
+        }
+
+        .detection-point p {
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .cam-actions {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .cam-btn,
+        .drone-btn,
+        .small-btn {
+            border: none;
+            cursor: pointer;
+            transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .cam-btn:hover,
+        .drone-btn:hover,
+        .small-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .cam-btn:disabled,
+        .drone-btn:disabled,
+        .small-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .cam-btn {
+            padding: 12px 10px;
+            border-radius: 14px;
+            background: rgba(18, 42, 57, 0.92);
+            border: 1px solid rgba(68, 106, 130, 0.7);
+            color: #d8ecfb;
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .control-shell {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .ctrl-btn-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .drone-btn {
+            min-height: 64px;
+            padding: 14px;
+            border-radius: 18px;
+            color: var(--text);
+            font-size: 17px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+        }
+
+        .btn-arm { background: linear-gradient(180deg, #2f8e67, #1b6245); }
+        .btn-mission { background: linear-gradient(180deg, #2d7097, #1d4967); }
+        .btn-takeoff { background: linear-gradient(180deg, #3d9443, #23622a); }
+        .btn-forward { background: linear-gradient(180deg, #3b82a8, #22516b); }
+        .btn-hover { background: linear-gradient(180deg, #4b6a80, #334b5d); }
+        .btn-land { background: linear-gradient(180deg, #b07c2b, #7c5518); }
+
+        .input-row {
+            display: grid;
+            grid-template-columns: auto minmax(88px, 120px) auto auto minmax(88px, 120px);
+            gap: 10px;
+            align-items: center;
+        }
+
+        .field-label {
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .field-input {
+            height: 42px;
+            padding: 0 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(61, 101, 123, 0.9);
+            background: rgba(7, 18, 27, 0.68);
+            color: var(--text);
+            font-size: 16px;
+        }
+
+        .small-btn {
+            height: 42px;
+            padding: 0 16px;
+            border-radius: 12px;
+            background: linear-gradient(180deg, #36c28e, #16845f);
+            color: white;
+            font-size: 14px;
+            font-weight: 800;
+        }
+
+        .terminal-layout {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .terminal-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .term-line {
+            padding: 12px 14px;
+            border-radius: 16px;
+            background: rgba(7, 18, 27, 0.72);
+            border: 1px solid rgba(48, 78, 98, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .term-label {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .term-value {
+            color: var(--text);
+            font-size: 17px;
+            font-weight: 800;
+        }
+
+        .command-feed {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 290px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .command-entry {
+            display: grid;
+            grid-template-columns: 58px minmax(0, 1fr);
+            gap: 10px;
+            align-items: flex-start;
+            padding: 12px 14px;
+            border-radius: 16px;
+            background: rgba(7, 18, 27, 0.72);
+            border: 1px solid rgba(48, 78, 98, 0.8);
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .command-entry.info { border-left: 4px solid var(--info); }
+        .command-entry.success { border-left: 4px solid var(--accent); }
+        .command-entry.warning { border-left: 4px solid var(--warn); }
+        .command-entry.error { border-left: 4px solid var(--danger); }
+
+        .command-time {
+            color: #6f8da3;
+        }
+
+        .command-text {
+            color: var(--text);
+            word-break: break-word;
+        }
+
+        .emergency-card {
+            border-color: rgba(228, 76, 76, 0.34);
+        }
+
+        .emergency-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            align-items: stretch;
+        }
+
+        .emergency-status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            border-radius: 16px;
+            background: rgba(33, 16, 16, 0.4);
+            border: 1px solid rgba(228, 76, 76, 0.24);
+        }
+
+        .emergency-led {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 12px rgba(53, 194, 141, 0.7);
+            flex-shrink: 0;
+        }
+
+        .emergency-led.alert {
+            background: var(--danger);
+            box-shadow: 0 0 12px rgba(228, 76, 76, 0.82);
+        }
+
+        .emergency-btn {
+            min-height: 84px;
+            border: none;
+            border-radius: 22px;
+            background: linear-gradient(180deg, #db4a4a, #9d2424);
+            color: white;
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+            box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.18);
+            transition: transform 0.14s ease, opacity 0.14s ease;
+        }
+
+        .emergency-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .foot-strip {
+            display: flex;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .foot-strip strong {
+            color: var(--text);
+        }
+
+        .toast-stack {
+            position: fixed;
+            left: 18px;
+            bottom: 18px;
+            z-index: 1001;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: min(420px, calc(100vw - 36px));
+        }
+
+        .toast {
+            padding: 12px 14px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(9, 19, 28, 0.92);
+            color: var(--text);
+            box-shadow: var(--shadow);
+            font-size: 14px;
+            animation: toast-in 0.2s ease;
+        }
+
+        .toast.success { border-left: 4px solid var(--accent); }
+        .toast.error { border-left: 4px solid var(--danger); }
+        .toast.warning { border-left: 4px solid var(--warn); }
+        .toast.info { border-left: 4px solid var(--info); }
+
+        @keyframes toast-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @media (max-width: 1200px) {
+            .dashboard,
+            .camera-shell {
+                grid-template-columns: 1fr;
+            }
+
+            .env-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 820px) {
+            .page {
+                padding: 86px 14px 14px;
+            }
+
+            .hero {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            .stats-grid,
+            .gas-grid,
+            .env-grid,
+            .ctrl-btn-grid,
+            .terminal-grid,
+            .cam-actions {
+                grid-template-columns: 1fr;
+            }
+
+            .input-row {
+                grid-template-columns: 1fr;
+            }
+
+            .floating-status {
+                left: 14px;
+                right: 14px;
+                min-width: 0;
+            }
+        }
     </style>
-<base target="_blank">
 </head>
 <body>
-
-<!-- 网络状态指示器 -->
-<div class="network-status" id="networkStatus">
-    <div class="network-led" id="networkLed"></div>
-    <span id="networkText">等待连接...</span>
-</div>
-
-<div class="dashboard">
-    <div class="main-content">
-        <div class="header">
-            <div class="logo-icon"><i class="fas fa-futbol"></i></div>
-            <h1>DroneHound · 足球无人机管道检测 <span>远程巡检 v2.4</span></h1>
+    <div class="floating-status" id="networkStatus">
+        <div class="network-led" id="networkLed"></div>
+        <div class="network-copy">
+            <div class="network-title" id="networkText">等待控制桥连接</div>
+            <div class="network-subtitle" id="networkSubtext">前端尚未收到无人机状态</div>
         </div>
+    </div>
 
-        <div class="grid-2col">
-            <div class="card">
-                <div class="card-title"><i class="fas fa-wind"></i> 气体检测（PPM / %LEL）</div>
-                <div class="gas-grid">
-                    <div class="gas-item"><div class="gas-name">CO <small>一氧化碳</small></div><div class="gas-value" id="coValue">23 <span class="gas-unit">ppm</span></div><div class="gas-range">0–1000 ppm</div></div>
-                    <div class="gas-item"><div class="gas-name">H₂S <small>硫化氢</small></div><div class="gas-value" id="h2sValue">5.2 <span class="gas-unit">ppm</span></div><div class="gas-range">0–100 ppm</div></div>
-                    <div class="gas-item"><div class="gas-name">CH₄ <small>甲烷</small></div><div class="gas-value" id="ch4Value">0.8 <span class="gas-unit">%LEL</span></div><div class="gas-range">0–5% LEL</div></div>
-                    <div class="gas-item"><div class="gas-name">O₂ <small>氧气</small></div><div class="gas-value" id="o2Value">19.6 <span class="gas-unit">%</span></div><div class="gas-range">0–25%</div></div>
-                </div>
-            </div>
-            <div class="card">
-                <div class="card-title"><i class="fas fa-microchip"></i> 环境 & 本体</div>
-                <div class="env-row">
-                    <div class="env-item"><div class="env-label"><i class="fas fa-thermometer-half"></i> 环境温度</div><span class="env-number" id="envTemp">16.2<span class="env-unit">℃</span></span></div>
-                    <div class="env-item"><div class="env-label"><i class="fas fa-tint"></i> 湿度</div><span class="env-number" id="humidity">68<span class="env-unit">%</span></span></div>
-                    <div class="env-item"><div class="env-label"><i class="fas fa-temperature-high"></i> 本体温度</div><span class="env-number" id="bodyTemp">38.2<span class="env-unit">℃</span></span></div>
-                    <div class="env-item"><div class="env-label"><i class="fas fa-angle-double-right"></i> 倾角</div><span class="env-number" id="tilt">2.1<span class="env-unit">°</span></span></div>
-                    <div class="env-item"><div class="env-label"><i class="fas fa-arrow-up"></i> 起飞高度</div><span class="env-number" id="altitude">0.0<span class="env-unit">m</span></span></div>
-                </div>
-                <div style="margin-top: 0.6vh; color:#3d6c88; font-size: 1.6vh;"><i class="fas fa-battery-full"></i> 电量 92% · 链路稳定</div>
-            </div>
-        </div>
-
-        <!-- 摄像头 + 检测点板块 -->
-        <div class="card camera-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5vh;">
-                <div class="card-title" style="margin-bottom: 0;"><i class="fas fa-camera"></i> 主摄像头 · 隧道内壁</div>
-                <span style="color: #6b9cba; font-size: 1.5vh;"><i class="fas fa-video"></i> <span id="camStatusText">实时</span></span>
-            </div>
-            <div class="camera-content">
-                <div class="camera-feed">
-                    <img class="video-stream" src="http://192.168.2.137:5050/" alt="实时视频流" onerror="this.style.display='none'; this.parentElement.innerHTML += '<i class='fas fa-mountain feed-icon'></i>'">
-                    <div class="feed-label"><i class="fas fa-circle" style="color:#f34; font-size: 0.8vh;"></i> 录制中</div>
-                    <div class="feed-footer">内壁 · 裂隙扫描</div>
-                </div>
-                <div style="flex:1; display: flex; flex-direction: column; gap: 0.6vh;">
-                    <div class="detection-point" style="flex:1; justify-content: center;">
-                        <i class="fas fa-map-pin"></i>
-                        <h3>检测点</h3>
-                        <div class="placeholder"><i class="fas fa-robot" style="font-size: 2.5vh;"></i><br>点阵 P12</div>
-                        <div style="margin-top: 0.4vh; color:#5b8aa8; font-size: 1.5vh;">锚段 7B</div>
+    <div class="page">
+        <div class="dashboard">
+            <div class="column">
+                <section class="card header-card">
+                    <div class="card-inner">
+                        <div class="hero">
+                            <div class="hero-left">
+                                <div class="logo"><i class="fas fa-paper-plane"></i></div>
+                                <div class="hero-text">
+                                    <h1>DroneHound 实时控制面板</h1>
+                                    <p>MQTT + Socket.IO + MAVSDK 实时联动控制</p>
+                                </div>
+                            </div>
+                            <div class="hero-badge" id="headerStatusBadge">控制状态 · 等待连接</div>
+                        </div>
                     </div>
-                    <div class="cam-control-bar">
-                        <button class="cam-btn" id="camRecordBtn"><i class="fas fa-circle"></i> 录像</button>
-                        <button class="cam-btn" id="camCaptureBtn"><i class="fas fa-camera"></i> 抓拍</button>
-                        <button class="cam-btn" id="camStreamBtn"><i class="fas fa-sync-alt"></i> 刷新流</button>
-                    </div>
-                </div>
-            </div>
-        </div>
+                </section>
 
-        <!-- 无人机实时控制输出板块 -->
-        <div class="control-panel">
-            <div class="card-title"><i class="fas fa-gamepad"></i> 无人机实时控制输出</div>
-            <div class="ctrl-btn-grid">
-                <button class="drone-btn btn-arm" id="armBtn"><i class="fas fa-lock-open"></i> 解锁</button>
-                <button class="drone-btn btn-disarm" id="disarmBtn"><i class="fas fa-lock"></i> 执行任务</button>
-                <button class="drone-btn btn-takeoff" id="takeoffBtn"><i class="fas fa-rocket"></i> 起飞</button>
-                <button class="drone-btn btn-forward" id="forwardBtn"><i class="fas fa-arrow-right"></i> 前进</button>
-                <button class="drone-btn btn-hover" id="hoverBtn"><i class="fas fa-pause-circle"></i> 悬停</button>
-                <button class="drone-btn btn-land" id="landBtn"><i class="fas fa-arrow-down"></i> 降落</button>
+                <section class="stats-grid">
+                    <article class="card">
+                        <div class="card-inner">
+                            <div class="section-title"><i class="fas fa-wind"></i><span>气体检测</span></div>
+                            <div class="gas-grid">
+                                <div class="gas-item">
+                                    <div class="gas-name"><i class="fas fa-smog"></i><span>CO 一氧化碳</span></div>
+                                    <div class="gas-value" id="coValue">0<span class="gas-unit">ppm</span></div>
+                                    <div class="gas-range">0 - 1000 ppm</div>
+                                </div>
+                                <div class="gas-item">
+                                    <div class="gas-name"><i class="fas fa-biohazard"></i><span>H₂S 硫化氢</span></div>
+                                    <div class="gas-value" id="h2sValue">0.0<span class="gas-unit">ppm</span></div>
+                                    <div class="gas-range">0 - 100 ppm</div>
+                                </div>
+                                <div class="gas-item">
+                                    <div class="gas-name"><i class="fas fa-fire"></i><span>CH₄ 甲烷</span></div>
+                                    <div class="gas-value" id="ch4Value">0.0<span class="gas-unit">%LEL</span></div>
+                                    <div class="gas-range">0 - 5 %LEL</div>
+                                </div>
+                                <div class="gas-item">
+                                    <div class="gas-name"><i class="fas fa-leaf"></i><span>O₂ 氧气</span></div>
+                                    <div class="gas-value" id="o2Value">0.0<span class="gas-unit">%</span></div>
+                                    <div class="gas-range">0 - 25 %</div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="card">
+                        <div class="card-inner">
+                            <div class="section-title"><i class="fas fa-microchip"></i><span>环境 & 本体</span></div>
+                            <div class="env-grid">
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-thermometer-half"></i><span>环境温度</span></div>
+                                    <div class="env-number" id="envTemp">0.0<span class="env-unit">℃</span></div>
+                                </div>
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-tint"></i><span>湿度</span></div>
+                                    <div class="env-number" id="humidity">0<span class="env-unit">%</span></div>
+                                </div>
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-temperature-high"></i><span>本体温度</span></div>
+                                    <div class="env-number" id="bodyTemp">0.0<span class="env-unit">℃</span></div>
+                                </div>
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-compass"></i><span>倾角</span></div>
+                                    <div class="env-number" id="tilt">0.0<span class="env-unit">°</span></div>
+                                </div>
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-arrow-up"></i><span>起飞高度</span></div>
+                                    <div class="env-number" id="altitude">0.0<span class="env-unit">m</span></div>
+                                </div>
+                                <div class="env-item">
+                                    <div class="env-label"><i class="fas fa-battery-half"></i><span>电量</span></div>
+                                    <div class="env-number" id="batteryValue">0.0<span class="env-unit">%</span></div>
+                                </div>
+                            </div>
+                            <div class="status-strip">
+                                <div class="status-chip" id="batteryText"><i class="fas fa-battery-three-quarters"></i><span>电量 0%</span></div>
+                                <div class="status-chip" id="linkText"><i class="fas fa-link"></i><span>等待遥测链路</span></div>
+                            </div>
+                        </div>
+                    </article>
+                </section>
+
+                <section class="card">
+                    <div class="card-inner">
+                        <div class="section-title"><i class="fas fa-camera"></i><span>主摄像头与检测点</span></div>
+                        <div class="camera-shell">
+                            <div class="camera-feed">
+                                <img id="videoStream" class="video-stream" src="http://192.168.2.137:5050/" alt="实时视频流">
+                                <div class="camera-fallback" id="cameraFallback">
+                                    <i class="fas fa-video-slash"></i>
+                                    <span>视频流暂不可用</span>
+                                    <small>请检查推流地址与摄像头服务</small>
+                                </div>
+                                <div class="feed-chip"><i class="fas fa-circle" style="color:#ff5858;"></i> <span id="camStatusText">实时视频</span></div>
+                                <div class="feed-footer">隧道内壁 · 巡检通道</div>
+                            </div>
+                            <div class="camera-side">
+                                <div class="detection-point">
+                                    <i class="fas fa-map-pin"></i>
+                                    <h3>检测点</h3>
+                                    <p>当前区域：锚段 7B</p>
+                                    <p>识别点位：P12</p>
+                                </div>
+                                <div class="cam-actions">
+                                    <button class="cam-btn" id="camRecordBtn"><i class="fas fa-circle"></i> 录像</button>
+                                    <button class="cam-btn" id="camCaptureBtn"><i class="fas fa-camera"></i> 抓拍</button>
+                                    <button class="cam-btn" id="camStreamBtn"><i class="fas fa-rotate"></i> 刷新流</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-inner control-shell">
+                        <div class="section-title"><i class="fas fa-gamepad"></i><span>无人机实时控制输出</span></div>
+                        <div class="ctrl-btn-grid">
+                            <button class="drone-btn btn-arm" id="armBtn"><i class="fas fa-lock-open"></i> 解锁</button>
+                            <button class="drone-btn btn-mission" id="missionBtn"><i class="fas fa-route"></i> 执行任务</button>
+                            <button class="drone-btn btn-takeoff" id="takeoffBtn"><i class="fas fa-rocket"></i> 起飞</button>
+                            <button class="drone-btn btn-forward" id="forwardBtn"><i class="fas fa-arrow-right"></i> 前进</button>
+                            <button class="drone-btn btn-hover" id="hoverBtn"><i class="fas fa-circle-pause"></i> 悬停</button>
+                            <button class="drone-btn btn-land" id="landBtn"><i class="fas fa-plane-arrival"></i> 降落</button>
+                        </div>
+                        <div class="input-row">
+                            <label class="field-label" for="targetAltitude">起飞高度 (m)</label>
+                            <input class="field-input" type="number" id="targetAltitude" value="1.0" min="0.5" max="10" step="0.1">
+                            <button class="small-btn" id="setAltitudeBtn">同步高度</button>
+                            <label class="field-label" for="forwardDistance">前进距离 (m)</label>
+                            <input class="field-input" type="number" id="forwardDistance" value="2.0" min="0.1" max="5" step="0.1">
+                        </div>
+                    </div>
+                </section>
             </div>
-            <div style="margin-top: 0.6vh; display: flex; gap: 1vw; align-items: center; justify-content: center;">
-                <label for="targetAltitude" style="color:#4c748b; font-size: 1.4vh;">起飞高度(m):</label>
-                <input type="number" id="targetAltitude" value="2.0" min="0.5" max="10" step="0.1" style="width: 4vw; padding: 0.2vh 0.5vw; border: 1px solid #3d657b; border-radius: 0.5vh; background: #1f2e3c; color: white; text-align: center; font-size: 1.4vh;">
-                <button id="setAltitudeBtn" style="padding: 0.2vh 0.8vw; background: #3bc796; color: white; border: none; border-radius: 0.5vh; cursor: pointer; font-size: 1.2vh;">设置</button>
-                <label for="forwardDistance" style="color:#4c748b; font-size: 1.4vh;">前进距离(m):</label>
-                <input type="number" id="forwardDistance" value="1.0" min="0.1" max="5" step="0.1" style="width: 4vw; padding: 0.2vh 0.5vw; border: 1px solid #3d657b; border-radius: 0.5vh; background: #1f2e3c; color: white; text-align: center; font-size: 1.4vh;">
-            </div>
-            <div style="margin-top: 0.6vh; color:#4c748b; font-size: 1.6vh; text-align: center;">
-                <i class="fas fa-road"></i> 飞行里程 128m · 姿态稳定
+
+            <div class="column">
+                <section class="card">
+                    <div class="card-inner">
+                        <div class="section-title"><i class="fas fa-flask"></i><span>实时有毒气体 / 温度</span></div>
+                        <div class="gas-grid">
+                            <div class="gas-item">
+                                <div class="gas-name"><i class="fas fa-smog"></i><span>CO</span></div>
+                                <div class="gas-value" id="realtimeCo">0<span class="gas-unit">ppm</span></div>
+                            </div>
+                            <div class="gas-item">
+                                <div class="gas-name"><i class="fas fa-biohazard"></i><span>H₂S</span></div>
+                                <div class="gas-value" id="realtimeH2s">0.0<span class="gas-unit">ppm</span></div>
+                            </div>
+                            <div class="gas-item">
+                                <div class="gas-name"><i class="fas fa-fire"></i><span>CH₄</span></div>
+                                <div class="gas-value" id="realtimeCh4">0.0<span class="gas-unit">%LEL</span></div>
+                            </div>
+                            <div class="gas-item">
+                                <div class="gas-name"><i class="fas fa-temperature-low"></i><span>本体温度</span></div>
+                                <div class="gas-value" id="bodyTempBadge">0.0<span class="gas-unit">℃</span></div>
+                            </div>
+                        </div>
+                        <div class="status-strip" style="margin-top: 16px;">
+                            <div class="status-chip" id="airQuality"><i class="fas fa-shield-halved"></i><span>空气质量待评估</span></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-inner terminal-layout">
+                        <div class="section-title"><i class="fas fa-terminal"></i><span>实时命令行输出 · 遥测数据</span></div>
+                        <div class="terminal-grid">
+                            <div class="term-line"><span class="term-label">高度 (AGL)</span><span class="term-value" id="termAltitude">0.00 m</span></div>
+                            <div class="term-line"><span class="term-label">水平速度</span><span class="term-value" id="termHorizSpeed">0.00 m/s</span></div>
+                            <div class="term-line"><span class="term-label">上升速度</span><span class="term-value" id="termAscendSpeed">0.00 m/s</span></div>
+                            <div class="term-line"><span class="term-label">下降速度</span><span class="term-value" id="termDescendSpeed">0.00 m/s</span></div>
+                            <div class="term-line"><span class="term-label">NED X</span><span class="term-value" id="nedX">0.00 m</span></div>
+                            <div class="term-line"><span class="term-label">NED Y</span><span class="term-value" id="nedY">0.00 m</span></div>
+                            <div class="term-line"><span class="term-label">NED Z</span><span class="term-value" id="nedZ">0.00 m</span></div>
+                            <div class="term-line"><span class="term-label">控制状态</span><span class="term-value" id="ctrlState">等待连接</span></div>
+                            <div class="term-line"><span class="term-label">最后请求</span><span class="term-value" id="lastRequest">无</span></div>
+                            <div class="term-line"><span class="term-label">响应状态</span><span class="term-value" id="lastResponse">等待中</span></div>
+                            <div class="term-line"><span class="term-label">MQTT Topic</span><span class="term-value" id="mqttTopic">drone/control</span></div>
+                            <div class="term-line"><span class="term-label">任务进度</span><span class="term-value" id="missionProgress">0%</span></div>
+                        </div>
+                        <div class="section-title" style="margin-bottom: 2px;"><i class="fas fa-stream"></i><span>实时命令输出</span></div>
+                        <div class="command-feed" id="commandFeed"></div>
+                    </div>
+                </section>
+
+                <section class="card emergency-card">
+                    <div class="card-inner emergency-panel">
+                        <div class="section-title"><i class="fas fa-triangle-exclamation" style="color:#ff7b7b;"></i><span>紧急停止</span></div>
+                        <div class="emergency-status">
+                            <div class="emergency-led" id="emergencyLed"></div>
+                            <div>
+                                <div id="emergencyStatusText" style="font-weight: 800;">飞行控制正常</div>
+                                <div style="color: var(--muted); font-size: 13px;">触发后立即执行紧急停桨</div>
+                            </div>
+                        </div>
+                        <button class="emergency-btn" id="globalEmergencyBtn"><i class="fas fa-power-off"></i> 紧急停止</button>
+                    </div>
+                </section>
+
+                <section class="card">
+                    <div class="card-inner">
+                        <div class="foot-strip">
+                            <span><i class="far fa-clock"></i> 当前时间 <strong id="currentTime">--</strong></span>
+                            <span><i class="fas fa-location-arrow"></i> 实时高度 <strong id="footerAltitude">0.0</strong> m</span>
+                            <span><i class="fas fa-temperature-half"></i> 环境温度 <strong id="statusTemp">0.0</strong> ℃</span>
+                            <span><i class="fas fa-droplet"></i> 湿度 <strong id="statusHumidity">0</strong> %</span>
+                            <span><i class="fas fa-battery-three-quarters"></i> 电量 <strong id="statusBattery">0.0</strong> %</span>
+                        </div>
+                    </div>
+                </section>
             </div>
         </div>
     </div>
 
-    <!-- 右侧面板 -->
-    <div class="right-panel">
-        <div class="right-card">
-            <div class="card-title"><i class="fas fa-flask"></i> 实时有毒气体 / 温度</div>
-            <div class="realtime-gas-row">
-                <div class="realtime-gas-item"><span class="gas">CO</span><div class="value" id="realtimeCo">23 <span class="unit">ppm</span></div></div>
-                <div class="realtime-gas-item"><span class="gas">H₂S</span><div class="value" id="realtimeH2s">5.2 <span class="unit">ppm</span></div></div>
-                <div class="realtime-gas-item"><span class="gas">CH₄</span><div class="value" id="realtimeCh4">0.8 <span class="unit">%LEL</span></div></div>
-            </div>
-            <hr>
-            <div style="display: flex; align-items: center; justify-content: space-between;">
-                <span class="temp-badge" id="bodyTempBadge"><i class="fas fa-temperature-low"></i> 本体 38.2℃</span>
-                <span class="air-quality-badge" id="airQuality"><i class="fas fa-check-circle"></i> 空气质量 良好</span>
-            </div>
-        </div>
-
-        <!-- 命令行输出板块 -->
-        <div class="command-terminal">
-            <div class="terminal-header"><i class="fas fa-terminal"></i> 实时命令行输出 · 遥测数据</div>
-            <div class="terminal-content" id="terminalLog">
-                <div class="term-line"><span class="term-label">🛸 高度 (AGL)</span><span class="term-value" id="termAltitude">0.00 m</span></div>
-                <div class="term-line"><span class="term-label">📊 水平速度</span><span class="term-value" id="termHorizSpeed">0.00 m/s</span></div>
-                <div class="term-line"><span class="term-label">⬆️ 上升速度</span><span class="term-value" id="termAscendSpeed">0.00 m/s</span></div>
-                <div class="term-line"><span class="term-label">⬇️ 下降速度</span><span class="term-value" id="termDescendSpeed">0.00 m/s</span></div>
-                <div class="term-line"><span class="term-label">📍 NED 位置 X</span><span class="term-value" id="nedX">0.00 m</span></div>
-                <div class="term-line"><span class="term-label">📍 NED 位置 Y</span><span class="term-value" id="nedY">0.00 m</span></div>
-                <div class="term-line"><span class="term-label">📍 NED 位置 Z</span><span class="term-value" id="nedZ">0.00 m</span></div>
-                <div class="term-line" style="border-left-color: #f0a35e;"><span class="term-label">⚙️ 控制状态</span><span class="term-value" id="ctrlState" style="color: #ffd966;">待机</span></div>
-                <div class="term-line" style="border-left-color: #3bc796; margin-top: 1vh;"><span class="term-label">🌐 最后请求</span><span class="term-value" id="lastRequest">无</span></div>
-                <div class="term-line"><span class="term-label">📡 响应状态</span><span class="term-value" id="lastResponse">等待中</span></div>
-                <div class="term-line"><span class="term-label">📤 MQTT Topic</span><span class="term-value" id="mqttTopic">drone/control</span></div>
-            </div>
-        </div>
-
-        <!-- 紧急停止卡片 -->
-        <div class="emergency-card">
-            <div class="emergency-status">
-                <div class="emergency-led" id="emergencyLed"></div>
-                <span id="emergencyStatusText">飞行控制正常</span>
-                <i class="fas fa-shield-alt" style="color:#3bc796;"></i>
-            </div>
-            <button class="emergency-btn" id="globalEmergencyBtn">
-                <i class="fas fa-stop-circle"></i> 紧急停止
-            </button>
-            <div class="emergency-desc">
-                <i class="fas fa-bell"></i> 按下后立即切断动力并强制降落
-            </div>
-        </div>
-
-        <div class="status-bar">
-            <div class="status-item"><i class="fas fa-microchip"></i><span class="value" id="statusTemp">16.2</span><span>℃</span></div>
-            <div class="status-item"><i class="fas fa-tint"></i><span class="value" id="statusHumidity">68</span><span>%</span></div>
-            <div class="status-item"><i class="fas fa-battery-full"></i><span class="value">92</span><span>%</span></div>
-        </div>
-        <div class="small-note"><span><i class="far fa-clock"></i> <span id="currentTime"></span></span><span><i class="fas fa-chart-line"></i> 管段 K3+212 · 高度 <span id="footerAltitude">0.0</span>m</span></div>
-    </div>
+    <div class="toast-stack" id="toastStack"></div>
 
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-</div>
-
-<script>
-/**
- * DroneHound 控制面板 - Flask-MQTT 版本
- * 
- * 后端接口:
- * - Flask: POST /cmd/<command> -> 转发到 MQTT
- * - MQTT Topic: drone/control
- * - MQTT Broker: localhost:1883
- * 
- * 支持指令: arm, disarm, takeoff, land, forward, hover, emergency
- * 支持数据: 起飞高度 (通过 /cmd/altitude 上传)
- */
-
-(function() {
-    // ========== SocketIO 连接 ==========
-    const socket = io('http://localhost:5052');
-
-    socket.on('connect', () => {
-        console.log('🔗 SocketIO Connected to server');
-        document.getElementById('networkText').textContent = '已连接';
-        document.getElementById('networkText').style.color = '#3bc796';
-        document.getElementById('networkLed').className = 'network-led online';
-    });
-
-    socket.on('disconnect', () => {
-        console.log('🔌 SocketIO Disconnected from server');
-        document.getElementById('networkText').textContent = '未连接';
-        document.getElementById('networkText').style.color = '#a1312a';
-        document.getElementById('networkLed').className = 'network-led';
-    });
-
-    socket.on('status_update', (data) => {
-        console.log('📊 Status update received:', data);
-        if (data.message) {
-            showNotification(data.message, data.error ? 'error' : 'success');
-        }
-        if (data.altitude !== undefined) {
-            uavState.altitude = data.altitude;
-            updateTerminalDisplay();
-        }
-        if (data.armed !== undefined) {
-            uavState.isArmed = data.armed;
-        }
-        if (data.flying !== undefined) {
-            uavState.isFlying = data.flying;
-        }
-        if (data.error) {
-            showNotification(data.error, 'error');
-        }
-    });
-        // Flask 后端地址
-        API_BASE_URL: '',  // 空字符串表示同域，或填写 'http://192.168.2.137:5050'
-
-        // MQTT 配置 (仅用于显示，实际由后端处理)
-        MQTT_BROKER: 'localhost:1883',
-        MQTT_TOPIC: 'drone/control',
-
-        // 请求超时
-        REQUEST_TIMEOUT: 5000,
-
-        // 可用指令列表
-        COMMANDS: {
-            ARM: 'arm',
-            DISARM: 'disarm', 
-            TAKEOFF: 'takeoff',
-            LAND: 'land',
-            FORWARD: 'forward',
-            HOVER: 'hover',
-            EMERGENCY: 'emergency',
-            ALTITUDE: 'altitude'  // 上传高度专用
-        }
-    };
-
-    // ========== 网络状态管理 ==========
-    const networkStatus = {
-        led: document.getElementById('networkLed'),
-        text: document.getElementById('networkText'),
-        lastRequest: document.getElementById('lastRequest'),
-        lastResponse: document.getElementById('lastResponse'),
-        mqttTopic: document.getElementById('mqttTopic'),
-
-        init() {
-            document.getElementById('brokerDisplay').textContent = CONFIG.MQTT_BROKER;
-            this.mqttTopic.textContent = CONFIG.MQTT_TOPIC;
-            this.setOffline();
-        },
-
-        setOnline() {
-            this.led.className = 'network-led online';
-            this.text.textContent = '已连接';
-            this.text.style.color = '#3bc796';
-        },
-
-        setOffline() {
-            this.led.className = 'network-led';
-            this.text.textContent = '未连接';
-            this.text.style.color = '#a1312a';
-        },
-
-        setPending() {
-            this.led.className = 'network-led pending';
-            this.text.textContent = '请求中...';
-            this.text.style.color = '#b87c2e';
-        },
-
-        logRequest(cmd, data = null) {
-            const time = new Date().toLocaleTimeString('zh-CN', {hour12:false});
-            const dataStr = data ? ` +${JSON.stringify(data)}` : '';
-            this.lastRequest.textContent = `[${time}] ${cmd}${dataStr}`;
-            this.lastResponse.textContent = '等待响应...';
-            this.lastResponse.style.color = '#b87c2e';
-        },
-
-        logResponse(success, msg) {
-            this.lastResponse.textContent = msg;
-            this.lastResponse.style.color = success ? '#3bc796' : '#f34';
-        }
-    };
-
-    // ========== 核心 API 通信函数 ==========
-
-    /**
-     * 发送控制指令到 Flask 后端
-     * @param {string} command - 指令名称 (arm, takeoff, land, etc.)
-     * @param {Object} extraData - 附加数据 (可选)
-     * @returns {Promise<{success: boolean, data?: any, error?: string}>}
-     */
-    async function sendCommand(command, extraData = null) {
-        console.log(`[SEND] 发送命令: ${command}`, extraData);
-        const url = `${CONFIG.API_BASE_URL}/cmd/${encodeURIComponent(command)}`;
-
-        networkStatus.setPending();
-        networkStatus.logRequest(command, extraData);
-
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), CONFIG.REQUEST_TIMEOUT);
-
-        try {
-            const fetchOptions = {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                signal: controller.signal
+    <script>
+        (() => {
+            const CONTROL_TOPIC = "drone/control";
+            const DEFAULT_STATE = {
+                bridge_connected: false,
+                connected: false,
+                armed: false,
+                flying: false,
+                busy: false,
+                emergency: false,
+                altitude: 0,
+                target_altitude: 1.0,
+                battery: 0,
+                control_state: "等待连接",
+                position: { north: 0, east: 0, down: 0 },
+                speed: { horizontal: 0, vertical: 0, ascend: 0, descend: 0 },
+                attitude: { tilt: 0, yaw: 0, roll: 0, pitch: 0 },
+                environment: { env_temp: 0, humidity: 0, body_temp: 0, co: 0, h2s: 0, ch4: 0, o2: 0 },
+                mission: { active: false, step: "待机", progress: 0 },
+                last_command: { name: "", status: "idle", message: "等待中", request_id: null, requested_at: null },
+                logs: []
             };
 
-            // 如果有附加数据，放入 body
-            if (extraData) {
-                fetchOptions.body = JSON.stringify({
-                    command: command,
-                    timestamp: Date.now(),
-                    ...extraData
+            const dom = {
+                networkLed: document.getElementById("networkLed"),
+                networkText: document.getElementById("networkText"),
+                networkSubtext: document.getElementById("networkSubtext"),
+                headerStatusBadge: document.getElementById("headerStatusBadge"),
+                emergencyLed: document.getElementById("emergencyLed"),
+                emergencyStatusText: document.getElementById("emergencyStatusText"),
+                camStatusText: document.getElementById("camStatusText"),
+                missionProgress: document.getElementById("missionProgress"),
+                commandFeed: document.getElementById("commandFeed"),
+                toastStack: document.getElementById("toastStack"),
+                videoStream: document.getElementById("videoStream"),
+                cameraFallback: document.getElementById("cameraFallback"),
+                targetAltitude: document.getElementById("targetAltitude"),
+                forwardDistance: document.getElementById("forwardDistance"),
+                armBtn: document.getElementById("armBtn"),
+                missionBtn: document.getElementById("missionBtn"),
+                takeoffBtn: document.getElementById("takeoffBtn"),
+                forwardBtn: document.getElementById("forwardBtn"),
+                hoverBtn: document.getElementById("hoverBtn"),
+                landBtn: document.getElementById("landBtn"),
+                setAltitudeBtn: document.getElementById("setAltitudeBtn"),
+                globalEmergencyBtn: document.getElementById("globalEmergencyBtn"),
+                camRecordBtn: document.getElementById("camRecordBtn"),
+                camCaptureBtn: document.getElementById("camCaptureBtn"),
+                camStreamBtn: document.getElementById("camStreamBtn")
+            };
+
+            let latestState = { ...DEFAULT_STATE };
+            let socketOnline = false;
+
+            function safeNumber(value, digits = 1) {
+                const num = Number(value);
+                if (!Number.isFinite(num)) {
+                    return (0).toFixed(digits);
+                }
+                return num.toFixed(digits);
+            }
+
+            function text(id, value) {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.textContent = value;
+                }
+            }
+
+            function html(id, value) {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.innerHTML = value;
+                }
+            }
+
+            function commandLabel(command) {
+                const labels = {
+                    arm: "解锁",
+                    disarm: "上锁",
+                    takeoff: "起飞",
+                    forward: "前进",
+                    hover: "悬停",
+                    land: "降落",
+                    mission: "执行任务",
+                    emergency: "紧急停桨",
+                    set_target_altitude: "设置起飞高度"
+                };
+                return labels[command] || command || "无";
+            }
+
+            function formatClock(value) {
+                if (!value) {
+                    return "--:--:--";
+                }
+                const date = new Date(Number(value) * 1000);
+                if (Number.isNaN(date.getTime())) {
+                    return "--:--:--";
+                }
+                return date.toLocaleTimeString("zh-CN", { hour12: false });
+            }
+
+            function showToast(message, type = "info", timeout = 3200) {
+                const toast = document.createElement("div");
+                toast.className = `toast ${type}`;
+                toast.textContent = message;
+                dom.toastStack.appendChild(toast);
+                window.setTimeout(() => {
+                    toast.remove();
+                }, timeout);
+            }
+
+            function evaluateAirQuality(environment) {
+                if (environment.co > 45 || environment.h2s > 8 || environment.ch4 > 1.2 || environment.o2 < 19.4) {
+                    return { label: "空气质量 警戒", icon: "fa-triangle-exclamation", type: "warning" };
+                }
+                if (environment.co > 30 || environment.h2s > 6 || environment.ch4 > 1.0) {
+                    return { label: "空气质量 注意", icon: "fa-circle-exclamation", type: "warning" };
+                }
+                return { label: "空气质量 良好", icon: "fa-check-circle", type: "success" };
+            }
+
+            function updateNetworkIndicator() {
+                if (!socketOnline) {
+                    dom.networkLed.className = "network-led";
+                    dom.networkText.textContent = "控制桥离线";
+                    dom.networkSubtext.textContent = "Socket.IO 未连接";
+                    return;
+                }
+
+                if (!latestState.bridge_connected) {
+                    dom.networkLed.className = "network-led pending";
+                    dom.networkText.textContent = "MQTT 未连接";
+                    dom.networkSubtext.textContent = "控制桥在线，等待消息总线";
+                    return;
+                }
+
+                if (latestState.connected) {
+                    dom.networkLed.className = "network-led online";
+                    dom.networkText.textContent = "无人机已连接";
+                    dom.networkSubtext.textContent = latestState.busy
+                        ? "控制桥在线 · 指令执行中"
+                        : "控制桥在线 · 实时遥测正常";
+                    return;
+                }
+
+                dom.networkLed.className = "network-led pending";
+                dom.networkText.textContent = "无人机未连接";
+                dom.networkSubtext.textContent = "控制桥在线，等待串口链路";
+            }
+
+            function updateStatusBar(state) {
+                const environment = state.environment || DEFAULT_STATE.environment;
+                const attitude = state.attitude || DEFAULT_STATE.attitude;
+                const battery = Number(state.battery || 0);
+                const quality = evaluateAirQuality(environment);
+
+                dom.headerStatusBadge.textContent = `控制状态 · ${state.control_state || "等待连接"}`;
+
+                html("coValue", `${Math.round(environment.co || 0)}<span class="gas-unit">ppm</span>`);
+                html("h2sValue", `${safeNumber(environment.h2s, 1)}<span class="gas-unit">ppm</span>`);
+                html("ch4Value", `${safeNumber(environment.ch4, 1)}<span class="gas-unit">%LEL</span>`);
+                html("o2Value", `${safeNumber(environment.o2, 1)}<span class="gas-unit">%</span>`);
+
+                html("realtimeCo", `${Math.round(environment.co || 0)}<span class="gas-unit">ppm</span>`);
+                html("realtimeH2s", `${safeNumber(environment.h2s, 1)}<span class="gas-unit">ppm</span>`);
+                html("realtimeCh4", `${safeNumber(environment.ch4, 1)}<span class="gas-unit">%LEL</span>`);
+                html("bodyTempBadge", `${safeNumber(environment.body_temp, 1)}<span class="gas-unit">℃</span>`);
+
+                html("envTemp", `${safeNumber(environment.env_temp, 1)}<span class="env-unit">℃</span>`);
+                html("humidity", `${safeNumber(environment.humidity, 0)}<span class="env-unit">%</span>`);
+                html("bodyTemp", `${safeNumber(environment.body_temp, 1)}<span class="env-unit">℃</span>`);
+                html("tilt", `${safeNumber(attitude.tilt, 1)}<span class="env-unit">°</span>`);
+                html("altitude", `${safeNumber(state.altitude, 1)}<span class="env-unit">m</span>`);
+                html("batteryValue", `${safeNumber(battery, 1)}<span class="env-unit">%</span>`);
+
+                document.getElementById("batteryText").innerHTML = `<i class="fas fa-battery-three-quarters"></i><span>电量 ${safeNumber(battery, 1)}%</span>`;
+                document.getElementById("linkText").innerHTML = state.connected
+                    ? `<i class="fas fa-link"></i><span>链路在线 · ${state.armed ? "已解锁" : "待命"}</span>`
+                    : `<i class="fas fa-unlink"></i><span>等待无人机连接</span>`;
+
+                text("statusTemp", safeNumber(environment.env_temp, 1));
+                text("statusHumidity", safeNumber(environment.humidity, 0));
+                text("statusBattery", safeNumber(battery, 1));
+                text("footerAltitude", safeNumber(state.altitude, 1));
+
+                document.getElementById("airQuality").innerHTML =
+                    `<i class="fas ${quality.icon}"></i><span>${quality.label}</span>`;
+            }
+
+            function updateTelemetry(state) {
+                const position = state.position || DEFAULT_STATE.position;
+                const speed = state.speed || DEFAULT_STATE.speed;
+                const lastCommand = state.last_command || DEFAULT_STATE.last_command;
+                const mission = state.mission || DEFAULT_STATE.mission;
+
+                text("termAltitude", `${safeNumber(state.altitude, 2)} m`);
+                text("termHorizSpeed", `${safeNumber(speed.horizontal, 2)} m/s`);
+                text("termAscendSpeed", `${safeNumber(speed.ascend, 2)} m/s`);
+                text("termDescendSpeed", `${safeNumber(speed.descend, 2)} m/s`);
+                text("nedX", `${safeNumber(position.north, 2)} m`);
+                text("nedY", `${safeNumber(position.east, 2)} m`);
+                text("nedZ", `${safeNumber(position.down, 2)} m`);
+                text("ctrlState", state.control_state || "待机");
+                text("lastRequest", `${commandLabel(lastCommand.name)} @ ${formatClock(lastCommand.requested_at)}`);
+                text("lastResponse", lastCommand.message || "等待中");
+                text("mqttTopic", CONTROL_TOPIC);
+                text("missionProgress", `${Math.round((mission.progress || 0) * 100)}%`);
+            }
+
+            function renderCommandFeed(logs) {
+                const items = Array.isArray(logs) ? logs.slice(-10).reverse() : [];
+                if (!items.length) {
+                    dom.commandFeed.innerHTML = '<div class="command-entry info"><div class="command-time">--:--</div><div class="command-text">等待实时命令输出...</div></div>';
+                    return;
+                }
+
+                dom.commandFeed.innerHTML = items.map((entry) => {
+                    const level = entry.level || "info";
+                    const timeLabel = entry.time_label || formatClock(entry.timestamp);
+                    const message = entry.message || "";
+                    return `
+                        <div class="command-entry ${level}">
+                            <div class="command-time">${timeLabel}</div>
+                            <div class="command-text">${message}</div>
+                        </div>
+                    `;
+                }).join("");
+            }
+
+            function updateEmergency(state) {
+                if (state.emergency) {
+                    dom.emergencyLed.classList.add("alert");
+                    dom.emergencyStatusText.textContent = "紧急停桨已触发";
+                    return;
+                }
+
+                dom.emergencyLed.classList.remove("alert");
+                dom.emergencyStatusText.textContent = state.connected ? "飞行控制正常" : "等待无人机连接";
+            }
+
+            function updateButtons(state) {
+                const busy = !!state.busy;
+                const emergency = !!state.emergency;
+                const flying = !!state.flying || Number(state.altitude) > 0.15;
+
+                dom.armBtn.disabled = busy && !emergency;
+                dom.missionBtn.disabled = busy || emergency;
+                dom.takeoffBtn.disabled = busy || emergency;
+                dom.forwardBtn.disabled = busy || emergency || !flying;
+                dom.hoverBtn.disabled = busy || emergency || !flying;
+                dom.landBtn.disabled = busy || emergency || (!flying && !state.connected);
+                dom.setAltitudeBtn.disabled = busy;
+                dom.globalEmergencyBtn.disabled = !state.connected && !flying;
+
+                dom.missionBtn.innerHTML = state.mission && state.mission.active
+                    ? '<i class="fas fa-spinner fa-spin"></i> 任务执行中'
+                    : '<i class="fas fa-route"></i> 执行任务';
+            }
+
+            function renderState(snapshot) {
+                latestState = {
+                    ...DEFAULT_STATE,
+                    ...snapshot,
+                    position: { ...DEFAULT_STATE.position, ...(snapshot.position || {}) },
+                    speed: { ...DEFAULT_STATE.speed, ...(snapshot.speed || {}) },
+                    attitude: { ...DEFAULT_STATE.attitude, ...(snapshot.attitude || {}) },
+                    environment: { ...DEFAULT_STATE.environment, ...(snapshot.environment || {}) },
+                    mission: { ...DEFAULT_STATE.mission, ...(snapshot.mission || {}) },
+                    last_command: { ...DEFAULT_STATE.last_command, ...(snapshot.last_command || {}) }
+                };
+
+                if (document.activeElement !== dom.targetAltitude) {
+                    dom.targetAltitude.value = safeNumber(latestState.target_altitude, 1);
+                }
+                updateNetworkIndicator();
+                updateStatusBar(latestState);
+                updateTelemetry(latestState);
+                renderCommandFeed(latestState.logs);
+                updateEmergency(latestState);
+                updateButtons(latestState);
+            }
+
+            async function sendCommand(command, extraData = {}) {
+                const response = await fetch(`/cmd/${encodeURIComponent(command)}`, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify(extraData)
+                });
+
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload.message || `HTTP ${response.status}`);
+                }
+
+                return payload;
+            }
+
+            async function withCommand(command, payload, successHint) {
+                try {
+                    await sendCommand(command, payload);
+                    if (successHint) {
+                        showToast(successHint, "info");
+                    }
+                } catch (error) {
+                    showToast(error.message || `${command} 发送失败`, "error");
+                }
+            }
+
+            function validateRange(input, minimum, maximum, fallback) {
+                const value = Number.parseFloat(input.value);
+                if (!Number.isFinite(value) || value < minimum || value > maximum) {
+                    input.value = fallback.toFixed(1);
+                    return fallback;
+                }
+                return value;
+            }
+
+            function bindEvents() {
+                dom.armBtn.addEventListener("click", async () => {
+                    await withCommand("arm", {}, "解锁指令已发送");
+                });
+
+                dom.missionBtn.addEventListener("click", async () => {
+                    await withCommand("mission", {}, "任务指令已发送：起飞 1m -> 悬停 5s -> 前进 2m -> 悬停 5s -> 降落");
+                });
+
+                dom.takeoffBtn.addEventListener("click", async () => {
+                    const altitude = validateRange(dom.targetAltitude, 0.5, 10.0, 1.0);
+                    await withCommand("takeoff", { altitude }, `起飞指令已发送，目标高度 ${altitude.toFixed(1)}m`);
+                });
+
+                dom.forwardBtn.addEventListener("click", async () => {
+                    const distance = validateRange(dom.forwardDistance, 0.1, 5.0, 2.0);
+                    await withCommand("forward", { distance }, `前进指令已发送，目标距离 ${distance.toFixed(1)}m`);
+                });
+
+                dom.hoverBtn.addEventListener("click", async () => {
+                    await withCommand("hover", { seconds: 5 }, "悬停 5 秒指令已发送");
+                });
+
+                dom.landBtn.addEventListener("click", async () => {
+                    await withCommand("land", {}, "降落指令已发送");
+                });
+
+                dom.setAltitudeBtn.addEventListener("click", async () => {
+                    const altitude = validateRange(dom.targetAltitude, 0.5, 10.0, 1.0);
+                    await withCommand("set_target_altitude", { altitude }, `起飞高度已同步为 ${altitude.toFixed(1)}m`);
+                });
+
+                dom.globalEmergencyBtn.addEventListener("click", async () => {
+                    await withCommand("emergency", { priority: "critical" }, "紧急停桨指令已发送");
+                });
+
+                dom.camRecordBtn.addEventListener("click", () => {
+                    showToast("录像按钮已触发，当前版本仅保留前端反馈", "info");
+                });
+
+                dom.camCaptureBtn.addEventListener("click", () => {
+                    showToast("抓拍按钮已触发，当前版本仅保留前端反馈", "info");
+                });
+
+                dom.camStreamBtn.addEventListener("click", () => {
+                    dom.videoStream.src = `http://192.168.2.137:5050/?t=${Date.now()}`;
+                    dom.videoStream.style.display = "block";
+                    dom.cameraFallback.style.display = "none";
+                    dom.camStatusText.textContent = "实时视频";
+                    showToast("视频流已刷新", "info");
+                });
+
+                dom.videoStream.addEventListener("error", () => {
+                    dom.videoStream.style.display = "none";
+                    dom.cameraFallback.style.display = "flex";
+                    dom.camStatusText.textContent = "视频中断";
                 });
             }
 
-            console.log(`[FETCH] 请求URL: ${url}`, fetchOptions);
-            const response = await fetch(url, fetchOptions);
-            clearTimeout(timeoutId);
-
-            console.log(`[RESPONSE] 状态: ${response.status}`, response);
-            if (!response.ok) {
-                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            async function loadInitialState() {
+                try {
+                    const response = await fetch("/api/status", { headers: { "Accept": "application/json" } });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    const payload = await response.json();
+                    renderState(payload);
+                } catch (error) {
+                    showToast(`初始化状态拉取失败: ${error.message}`, "warning");
+                }
             }
 
-            const data = await response.json();
-            networkStatus.setOnline();
-            networkStatus.logResponse(true, `成功 (${response.status})`);
+            function setupSocket() {
+                const socket = io({ transports: ["websocket", "polling"] });
 
-            console.log(`[✓] 指令 "${command}" 已发送至 MQTT:`, data);
-            return { success: true, data };
+                socket.on("connect", () => {
+                    socketOnline = true;
+                    updateNetworkIndicator();
+                });
 
-        } catch (error) {
-            clearTimeout(timeoutId);
-            networkStatus.setOffline();
+                socket.on("disconnect", () => {
+                    socketOnline = false;
+                    updateNetworkIndicator();
+                });
 
-            let errorMsg;
-            if (error.name === 'AbortError') {
-                errorMsg = '请求超时';
-            } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
-                errorMsg = '网络错误/Flask 服务未启动';
-            } else {
-                errorMsg = error.message;
+                socket.on("status_update", (payload) => {
+                    renderState(payload || {});
+                });
             }
 
-            networkStatus.logResponse(false, errorMsg);
-            console.error(`[✗] 指令 "${command}" 失败:`, error);
-
-            return { success: false, error: errorMsg };
-        }
-    }
-
-    /**
-     * 上传起飞高度到后端
-     * @param {number} altitude - 高度值 (米)
-     */
-    async function uploadAltitude(altitude) {
-        const result = await sendCommand(CONFIG.COMMANDS.ALTITUDE, { 
-            altitude: parseFloat(altitude),
-            unit: 'm'
-        });
-
-        if (result.success) {
-            showNotification(`起飞高度已设置: ${altitude}m`, 'success');
-            // 更新显示
-            document.getElementById('targetAltitude').style.borderColor = '#3bc796';
-            setTimeout(() => {
-                document.getElementById('targetAltitude').style.borderColor = '#3d657b';
-            }, 1000);
-        } else {
-            showNotification(`高度上传失败: ${result.error}`, 'error');
-        }
-
-        return result;
-    }
-
-    // ========== 通知系统 ==========
-    function showNotification(msg, type = 'info') {
-        // 简单的控制台通知，可扩展为 UI 通知
-        const styles = {
-            success: 'color: #3bc796',
-            error: 'color: #f34',
-            warning: 'color: #b87c2e',
-            info: 'color: #86a0b5'
-        };
-        console.log(`%c[${type.toUpperCase()}] ${msg}`, styles[type] || styles.info);
-    }
-
-    // ========== 无人机状态管理 ==========
-    let uavState = {
-        altitude: 0,
-        targetAltitude: 2.0,  // 用户设置的起飞高度
-        horizSpeed: 0,
-        ascendSpeed: 0,
-        descendSpeed: 0,
-        nedX: 0,
-        nedY: 0,
-        nedZ: 0,
-        controlMode: "待机",
-        isArmed: false,
-        isFlying: false
-    };
-
-    let altitudeInterval = null;
-
-    function updateTerminalDisplay() {
-        document.getElementById('termAltitude').innerText = uavState.altitude.toFixed(2) + " m";
-        document.getElementById('termHorizSpeed').innerText = uavState.horizSpeed.toFixed(2) + " m/s";
-        document.getElementById('termAscendSpeed').innerText = uavState.ascendSpeed.toFixed(2) + " m/s";
-        document.getElementById('termDescendSpeed').innerText = uavState.descendSpeed.toFixed(2) + " m/s";
-        document.getElementById('nedX').innerText = uavState.nedX.toFixed(2) + " m";
-        document.getElementById('nedY').innerText = uavState.nedY.toFixed(2) + " m";
-        document.getElementById('nedZ').innerText = uavState.nedZ.toFixed(2) + " m";
-        document.getElementById('ctrlState').innerHTML = uavState.controlMode;
-        document.getElementById('altitude').innerHTML = uavState.altitude.toFixed(2) + '<span class="env-unit">m</span>';
-        document.getElementById('footerAltitude').innerText = uavState.altitude.toFixed(2);
-    }
-
-    function animateAltitude(targetAlt, onComplete) {
-        if(altitudeInterval) clearInterval(altitudeInterval);
-        const startAlt = uavState.altitude;
-        const duration = 2000;  // 2秒动画
-        const startTime = Date.now();
-
-        altitudeInterval = setInterval(() => {
-            let t = Math.min(1, (Date.now() - startTime) / duration);
-            // 使用缓动函数
-            t = t * (2 - t);  // easeOut
-
-            let newAlt = startAlt + (targetAlt - startAlt) * t;
-            uavState.altitude = Number(Math.max(0, newAlt).toFixed(2));
-            uavState.nedZ = -uavState.altitude;
-            updateTerminalDisplay();
-
-            if(t >= 1) {
-                clearInterval(altitudeInterval);
-                altitudeInterval = null;
-                if(onComplete) onComplete();
+            function startClock() {
+                const tick = () => {
+                    text("currentTime", new Date().toLocaleString("zh-CN", { hour12: false }));
+                };
+                tick();
+                window.setInterval(tick, 1000);
             }
-        }, 50);
-    }
 
-    // ========== 按钮事件绑定 ==========
-
-    // 解锁
-    document.getElementById('armBtn').addEventListener('click', async () => {
-        const result = await sendCommand(CONFIG.COMMANDS.ARM);
-        if (result.success) {
-            uavState.isArmed = true;
-            uavState.controlMode = "已解锁";
-            updateTerminalDisplay();
-            showNotification('无人机已解锁', 'success');
-        }
-    });
-
-    // 执行任务 (disarm/mission)
-    document.getElementById('disarmBtn').addEventListener('click', async () => {
-        const result = await sendCommand(CONFIG.COMMANDS.DISARM);
-        if (result.success) {
-            uavState.controlMode = "执行任务";
-            uavState.horizSpeed = 0;
-            updateTerminalDisplay();
-            showNotification('开始执行任务', 'success');
-        }
-    });
-
-    // 起飞 - 使用用户设置的高度
-    document.getElementById('takeoffBtn').addEventListener('click', async () => {
-        if (uavState.altitude >= 0.2) {
-            showNotification('无人机已在空中', 'warning');
-            return;
-        }
-        if (!uavState.isArmed) {
-            showNotification('请先解锁无人机', 'warning');
-            return;
-        }
-
-        // 先上传高度，再起飞
-        const targetAlt = parseFloat(document.getElementById('targetAltitude').value) || 2.0;
-
-        // 发送起飞指令（带高度参数）
-        const result = await sendCommand(CONFIG.COMMANDS.TAKEOFF, { 
-            altitude: targetAlt 
-        });
-
-        if (result.success) {
-            uavState.isFlying = true;
-            uavState.ascendSpeed = 1.0;
-            uavState.controlMode = "起飞中";
-            updateTerminalDisplay();
-
-            // 动画模拟起飞
-            animateAltitude(targetAlt, () => { 
-                uavState.ascendSpeed = 0;
-                uavState.controlMode = "飞行中"; 
-                updateTerminalDisplay();
-                showNotification(`已起飞至 ${targetAlt}m`, 'success');
-            });
-        }
-    });
-
-    // 降落
-    document.getElementById('landBtn').addEventListener('click', async () => {
-        if (uavState.altitude <= 0.2) {
-            showNotification('无人机已在地面', 'warning');
-            return;
-        }
-
-        const result = await sendCommand(CONFIG.COMMANDS.LAND);
-        if (result.success) {
-            uavState.descendSpeed = 0.8;
-            uavState.controlMode = "降落中";
-            updateTerminalDisplay();
-
-            animateAltitude(0, () => { 
-                uavState.isFlying = false;
-                uavState.descendSpeed = 0;
-                uavState.controlMode = "已着陆"; 
-                updateTerminalDisplay();
-                showNotification('降落完成', 'success');
-            });
-        }
-    });
-
-    // 前进
-    document.getElementById('forwardBtn').addEventListener('click', async () => {
-        if (!uavState.isFlying) {
-            showNotification('请先起飞', 'warning');
-            return;
-        }
-
-        const distance = parseFloat(document.getElementById('forwardDistance').value) || 1.0;
-
-        const result = await sendCommand(CONFIG.COMMANDS.FORWARD, { distance: distance });
-        if (result.success) {
-            uavState.horizSpeed = 1.5;
-            uavState.nedX += distance;
-            uavState.controlMode = "前进";
-            updateTerminalDisplay();
-
-            setTimeout(() => { 
-                uavState.horizSpeed = 0; 
-                updateTerminalDisplay(); 
-            }, 800);
-        }
-    });
-
-    // 悬停
-    document.getElementById('hoverBtn').addEventListener('click', async () => {
-        const result = await sendCommand(CONFIG.COMMANDS.HOVER);
-        if (result.success) {
-            uavState.horizSpeed = 0;
-            uavState.ascendSpeed = 0;
-            uavState.descendSpeed = 0;
-            uavState.controlMode = "悬停";
-            updateTerminalDisplay();
-            showNotification('进入悬停模式', 'success');
-        }
-    });
-
-    // 上传高度按钮
-    document.getElementById('setAltitudeBtn').addEventListener('click', async () => {
-        const input = document.getElementById('targetAltitude');
-        const altitude = parseFloat(input.value);
-
-        if (isNaN(altitude) || altitude < 0.5 || altitude > 10) {
-            showNotification('高度必须在 0.5-10m 之间', 'error');
-            input.style.borderColor = '#f34';
-            setTimeout(() => input.style.borderColor = '#3d657b', 1000);
-            return;
-        }
-
-        uavState.targetAltitude = altitude;
-        await uploadAltitude(altitude);
-    });
-
-    // 紧急停止
-    document.getElementById('globalEmergencyBtn').addEventListener('click', async () => {
-        const result = await sendCommand(CONFIG.COMMANDS.EMERGENCY, { priority: 'high' });
-
-        if(altitudeInterval) clearInterval(altitudeInterval);
-
-        uavState.horizSpeed = 0;
-        uavState.ascendSpeed = 0;
-        uavState.descendSpeed = 0;
-        uavState.controlMode = "紧急停止⚠️";
-        updateTerminalDisplay();
-
-        // 强制降落
-        animateAltitude(0, () => {
-            uavState.isFlying = false;
-            uavState.controlMode = "紧急降落完成";
-            updateTerminalDisplay();
-
-            document.getElementById('emergencyLed').style.backgroundColor = "#d9534f";
-            document.getElementById('emergencyLed').style.animation = "none";
-            document.getElementById('emergencyStatusText').innerHTML = "已紧急停止";
-
-            setTimeout(() => {
-                document.getElementById('emergencyLed').style.backgroundColor = "#2a7a3e";
-                document.getElementById('emergencyLed').style.animation = "pulseGreen 1.2s infinite";
-                document.getElementById('emergencyStatusText').innerHTML = "飞行控制正常";
-            }, 3000);
-        });
-
-        showNotification('紧急停止已触发！', 'error');
-        alert("⚠️ 紧急停止已触发！无人机强制降落，所有动力切断。");
-    });
-
-    // 摄像头控制
-    document.getElementById('camRecordBtn').addEventListener('click', () => {
-        showNotification('录像指令已发送', 'info');
-    });
-
-    document.getElementById('camCaptureBtn').addEventListener('click', () => {
-        showNotification('抓拍指令已发送', 'info');
-    });
-
-    document.getElementById('camStreamBtn').addEventListener('click', () => {
-        const img = document.querySelector('.camera-stream');
-        if(img) img.src = "http://192.168.2.137:5050/?t=" + Date.now();
-        showNotification('视频流已刷新', 'info');
-    });
-
-    // ========== 传感器数据模拟 ==========
-    const PARAMS = {
-        CO: { min: 0, max: 50, base: 23, decimals: 0, smallRange: 2 },
-        H2S: { min: 0, max: 10, base: 5.2, decimals: 1, smallRange: 0.5 },
-        CH4: { min: 0, max: 1.5, base: 0.8, decimals: 1, smallRange: 0.1 },
-        O2: { min: 19.5, max: 23.5, base: 19.6, decimals: 1, smallRange: 0.3 },
-        envTemp: { min: 10, max: 35, base: 16.2, decimals: 1, smallRange: 1 },
-        humidity: { min: 30, max: 80, base: 68, decimals: 0, smallRange: 3 },
-        tilt: { min: -5, max: 5, base: 2.1, decimals: 1, smallRange: 0.5 }
-    };
-
-    let currentValues = { 
-        CO:23, H2S:5.2, CH4:0.8, O2:19.6, 
-        envTemp:16.2, humidity:68, bodyTemp:38.2, tilt:2.1 
-    };
-    let updateCounter = 0;
-
-    function updateSensorData() {
-        updateCounter++;
-
-        // 模拟温度上升
-        if (currentValues.bodyTemp < 45) {
-            currentValues.bodyTemp = Math.min(45, currentValues.bodyTemp + 0.1);
-        }
-
-        // 其他传感器波动
-        if (updateCounter % 2 === 0) {
-            currentValues.CO += (Math.random() - 0.5) * 4;
-            currentValues.H2S += (Math.random() - 0.5) * 1;
-        }
-        if (updateCounter % 3 === 0) {
-            currentValues.CH4 += (Math.random() - 0.5) * 0.2;
-        }
-
-        // 更新显示
-        document.getElementById('coValue').innerHTML = Math.round(currentValues.CO) + '<span class="gas-unit">ppm</span>';
-        document.getElementById('h2sValue').innerHTML = currentValues.H2S.toFixed(1) + '<span class="gas-unit">ppm</span>';
-        document.getElementById('ch4Value').innerHTML = currentValues.CH4.toFixed(1) + '<span class="gas-unit">%LEL</span>';
-        document.getElementById('o2Value').innerHTML = currentValues.O2.toFixed(1) + '<span class="gas-unit">%</span>';
-        document.getElementById('bodyTemp').innerHTML = currentValues.bodyTemp.toFixed(1) + '<span class="env-unit">℃</span>';
-        document.getElementById('realtimeCo').innerHTML = Math.round(currentValues.CO) + '<span class="unit">ppm</span>';
-        document.getElementById('realtimeH2s').innerHTML = currentValues.H2S.toFixed(1) + '<span class="unit">ppm</span>';
-        document.getElementById('realtimeCh4').innerHTML = currentValues.CH4.toFixed(1) + '<span class="unit">%LEL</span>';
-        document.getElementById('bodyTempBadge').innerHTML = `<i class="fas fa-temperature-low"></i> 本体 ${currentValues.bodyTemp.toFixed(1)}℃`;
-    }
-
-    // ========== 初始化 ==========
-    function init() {
-        networkStatus.init();
-        updateTerminalDisplay();
-
-        // 启动传感器模拟
-        setInterval(updateSensorData, 2000);
-
-        // 时间更新
-        setInterval(() => {
-            document.getElementById('currentTime').innerText = new Date().toISOString().slice(0,19).replace('T',' ');
-        }, 1000);
-
-        // 前进时的位置更新
-        setInterval(() => {
-            if(uavState.controlMode === "前进" && uavState.isFlying) {
-                uavState.nedX += 0.05;
-                updateTerminalDisplay();
+            function init() {
+                bindEvents();
+                startClock();
+                renderCommandFeed([]);
+                renderState(DEFAULT_STATE);
+                setupSocket();
+                loadInitialState();
             }
-        }, 500);
 
-        console.log('%c[DroneHound] 控制面板已初始化', 'color: #3bc796; font-size: 14px;');
-        console.log('%c后端接口: POST /cmd/<command> -> MQTT:' + CONFIG.MQTT_TOPIC, 'color: #86a0b5;');
-    }
-
-    init();
-})();
-</script>
+            init();
+        })();
+    </script>
 </body>
 </html>

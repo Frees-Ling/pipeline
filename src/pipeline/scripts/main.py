@@ -320,7 +320,7 @@ class MainControl(SafeControl):
         await self.drone.action.disarm()
 
 async def main():
-    control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
+    control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
 
     try:
         await control.safe_run(control.connect(), "连接")
