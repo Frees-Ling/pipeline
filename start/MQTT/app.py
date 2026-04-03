@@ -37,15 +37,23 @@ def index():
 
 @app.route('/cmd/<command>', methods=['GET', 'POST'])
 def send_command(command):
+    print(f"📨 收到命令请求: {command}, 方法: {request.method}")
     data = None
     if request.method == 'POST' and request.is_json:
         data = request.get_json()
+        print(f"📄 请求数据: {data}")
     
     message = command
     if data:
         message = json.dumps(data)
     
-    mqtt_client.publish(TOPIC, message)
+    try:
+        mqtt_client.publish(TOPIC, message)
+        print(f"📤 已发布到MQTT: {message}")
+    except Exception as e:
+        print(f"❌ MQTT发布失败: {e}")
+        return {"status": "error", "error": str(e)}, 500
+    
     return {"status": "sent", "command": command, "data": data}
 
 @socketio.on('connect')
@@ -53,4 +61,10 @@ def handle_connect():
     print('Client connected')
 
 if __name__ == '__main__':
-    socketio.run(app, host="0.0.0.0", port=5050, debug=True)
+    try:
+        print("🚀 启动Flask应用...")
+        socketio.run(app, host="0.0.0.0", port=5051, debug=True)
+    except Exception as e:
+        print(f"❌ Flask启动失败: {e}")
+        import traceback
+        traceback.print_exc()

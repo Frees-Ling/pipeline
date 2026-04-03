@@ -777,6 +777,9 @@
         if (data.flying !== undefined) {
             uavState.isFlying = data.flying;
         }
+        if (data.error) {
+            showNotification(data.error, 'error');
+        }
     });
         // Flask 后端地址
         API_BASE_URL: '',  // 空字符串表示同域，或填写 'http://192.168.2.137:5050'

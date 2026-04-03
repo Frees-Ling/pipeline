@@ -18,11 +18,42 @@ STATUS_TOPIC = "drone/status"
 status_client = mqtt.Client()
 status_client.connect(BROKER, 1883, 60)
 
-# 全局事件循环
-loop = asyncio.get_event_loop()
+async def get_status():
+    try:
+        # 获取当前位置
+        async for pos in control.drone.telemetry.position_velocity_ned():
+            altitude = -pos.position.down_m
+            break
+        else:
+            altitude = 0
+        
+        # 获取是否解锁
+        armed = False
+        async for armed_state in control.drone.telemetry.armed():
+            armed = armed_state
+            break
+        
+        # 获取飞行状态 (简化)
+        flying = altitude > 0.1
+        
+        return {
+            "altitude": round(altitude, 2),
+            "armed": armed,
+            "flying": flying,
+            "timestamp": asyncio.get_event_loop().time()
+        }
+    except Exception as e:
+        print(f"❌ 获取状态失败: {e}")
+        return {"error": str(e)}
 
-def publish_status(data):
-    status_client.publish(STATUS_TOPIC, json.dumps(data))
+async def status_publisher():
+    while True:
+        status = await get_status()
+        publish_status(status)
+        await asyncio.sleep(1)  # 每秒发布一次
+
+# 启动状态发布器
+status_task = None
 
 def on_connect(client, userdata, flags, rc):
     print("✅ 已连接 MQTT")
@@ -104,7 +135,12 @@ client.connect(BROKER, 1883, 60)
 
 # 启动异步任务来运行无人机连接等
 async def main():
+    global status_task
     print("🚀 启动无人机控制系统")
+    
+    # 启动状态发布器
+    status_task = asyncio.create_task(status_publisher())
+    
     # 这里可以添加初始化代码
     client.loop_forever()
 
