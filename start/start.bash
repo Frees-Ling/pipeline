@@ -15,7 +15,7 @@ sleep 3
 # 2️⃣ 启动你的节点
 gnome-terminal -- bash -c "
 echo '📦 加载环境...';
-source ~/your_workspace/devel/setup.bash;
+source ~/pipeline/devel/setup.bash;
 
 echo '🎥 启动视频服务节点...';
 rosrun pipeline vedio_serive.py;
