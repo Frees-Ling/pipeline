@@ -756,14 +756,24 @@
 
 (function() {
     // ========== SocketIO 连接 ==========
-    const socket = io();
+    const socket = io('http://localhost:5052');
 
     socket.on('connect', () => {
-        console.log('Connected to server');
+        console.log('🔗 SocketIO Connected to server');
+        document.getElementById('networkText').textContent = '已连接';
+        document.getElementById('networkText').style.color = '#3bc796';
+        document.getElementById('networkLed').className = 'network-led online';
+    });
+
+    socket.on('disconnect', () => {
+        console.log('🔌 SocketIO Disconnected from server');
+        document.getElementById('networkText').textContent = '未连接';
+        document.getElementById('networkText').style.color = '#a1312a';
+        document.getElementById('networkLed').className = 'network-led';
     });
 
     socket.on('status_update', (data) => {
-        console.log('Status update:', data);
+        console.log('📊 Status update received:', data);
         if (data.message) {
             showNotification(data.message, data.error ? 'error' : 'success');
         }
@@ -859,6 +869,7 @@
      * @returns {Promise<{success: boolean, data?: any, error?: string}>}
      */
     async function sendCommand(command, extraData = null) {
+        console.log(`[SEND] 发送命令: ${command}`, extraData);
         const url = `${CONFIG.API_BASE_URL}/cmd/${encodeURIComponent(command)}`;
 
         networkStatus.setPending();
@@ -886,9 +897,11 @@
                 });
             }
 
+            console.log(`[FETCH] 请求URL: ${url}`, fetchOptions);
             const response = await fetch(url, fetchOptions);
             clearTimeout(timeoutId);
 
+            console.log(`[RESPONSE] 状态: ${response.status}`, response);
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}: ${response.statusText}`);
             }

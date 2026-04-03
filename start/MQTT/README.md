@@ -56,6 +56,7 @@ pip install flask flask-socketio python-socketio paho-mqtt mavsdk flask-cors
 ### 3. 安装MQTT Broker
 
 #### macOS (使用Homebrew)
+
 ```bash
 brew install mosquitto
 brew services start mosquitto
@@ -68,6 +69,7 @@ snap install mosquitto
 ```
 
 #### Ubuntu/Debian
+
 ```bash
 sudo apt update
 sudo apt install mosquitto mosquitto-clients
@@ -76,12 +78,15 @@ sudo systemctl enable mosquitto
 ```
 
 #### Windows
-1. 下载Mosquitto: https://mosquitto.org/download/
+
+1. 下载Mosquitto: <https://mosquitto.org/download/>
 2. 解压到 `C:\mosquitto\`
 3. 安装服务:
+
    ```cmd
    mosquitto.exe -c mosquitto.conf -d
    ```
+
 4. 或添加到系统服务
 
 ### 4. 验证安装
@@ -111,6 +116,7 @@ control = MainControl(port="/dev/ttyUSB0", baudrate="115200")
 ### 网络配置
 
 默认配置:
+
 - Flask端口: 5050
 - MQTT Broker: localhost:1883
 - MQTT Topics: drone/control, drone/status
@@ -122,6 +128,7 @@ control = MainControl(port="/dev/ttyUSB0", baudrate="115200")
 ### 1. 启动MQTT Broker
 
 #### macOS/Ubuntu
+
 ```bash
 # 检查状态
 brew services list | grep mosquitto  # macOS
@@ -133,6 +140,7 @@ sudo systemctl start mosquitto       # Ubuntu
 ```
 
 #### Windows
+
 ```cmd
 # 以管理员身份运行命令提示符
 net start mosquitto
@@ -146,6 +154,7 @@ python app.py
 ```
 
 成功启动显示:
+
 ```
 ✅ Flask MQTT连接成功
  * Running on http://0.0.0.0:5050/
@@ -161,6 +170,7 @@ python subscribe.py
 ```
 
 成功启动显示:
+
 ```
 ✅ 已连接 MQTT
 🚀 启动无人机控制系统
@@ -205,6 +215,7 @@ python subscribe.py
 - `POST /cmd/<command>`: 发送控制命令
 
 支持命令:
+
 - `arm`: 解锁电机
 - `disarm`: 上锁电机
 - `takeoff`: 起飞 (需altitude参数)
@@ -214,6 +225,7 @@ python subscribe.py
 - `emergency`: 紧急停止
 
 请求示例:
+
 ```bash
 curl -X POST http://localhost:5050/cmd/takeoff \
   -H "Content-Type: application/json" \
@@ -223,6 +235,7 @@ curl -X POST http://localhost:5050/cmd/takeoff \
 ### WebSocket事件
 
 - `status_update`: 实时状态更新
+
   ```json
   {
     "armed": true,
@@ -237,16 +250,19 @@ curl -X POST http://localhost:5050/cmd/takeoff \
 ### 常见问题
 
 #### 1. HTTP 400 Bad Request
+
 - 检查Flask是否正常启动
 - 确认MQTT Broker运行
 - 查看Flask终端错误日志
 
 #### 2. 串口连接失败
+
 - 检查串口路径和权限
 - Windows: 使用设备管理器查找COM端口
 - macOS/Linux: `ls /dev/tty*` 或 `ls /dev/cu*`
 
 #### 3. MQTT连接失败
+
 ```bash
 # 检查Mosquitto状态
 ps aux | grep mosquitto
@@ -256,11 +272,13 @@ mosquitto_pub -h localhost -t test -m "hello"
 ```
 
 #### 4. 前端无法连接
+
 - 检查Flask端口5050是否被占用
 - 确认防火墙设置
 - 查看浏览器控制台错误
 
 #### 5. 无人机无响应
+
 - 确认MAVSDK兼容的固件 (PX4/ArduPilot)
 - 检查波特率设置
 - 查看subscribe.py日志
@@ -268,12 +286,14 @@ mosquitto_pub -h localhost -t test -m "hello"
 ### 日志分析
 
 #### Flask日志
+
 ```
 ✅ Flask MQTT连接成功  # MQTT连接正常
  * Running on http://0.0.0.0:5050/  # Flask启动成功
 ```
 
 #### Subscribe日志
+
 ```
 ✅ 已连接 MQTT          # MQTT订阅成功
 🔄 开始执行指令: takeoff # 收到命令
@@ -282,6 +302,7 @@ mosquitto_pub -h localhost -t test -m "hello"
 ```
 
 #### 前端日志
+
 ```
 [✓] 指令 "takeoff" 已发送至 MQTT  # 发送成功
 Connected to server                # WebSocket连接成功
@@ -291,6 +312,7 @@ Status update: {altitude: 2.0}     # 状态更新
 ## 开发说明
 
 ### 项目结构
+
 ```
 start/MQTT/
 ├── app.py              # Flask后端
@@ -308,14 +330,17 @@ start/MQTT/
 ### 扩展开发
 
 #### 添加新命令
+
 1. 在 `subscribe.py` 的 `handle_command` 中添加处理逻辑
 2. 在前端 `CONFIG.COMMANDS` 中添加命令定义
 3. 在HTML中添加按钮和事件绑定
 
 #### 自定义状态回传
+
 修改 `publish_status` 调用，添加更多状态字段。
 
 #### 传感器集成
+
 在 `tool.py` 中添加传感器读取方法，通过MQTT发布。
 
 ## 许可证

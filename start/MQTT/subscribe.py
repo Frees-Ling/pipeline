@@ -8,7 +8,7 @@ from ways.tool import MainControl
 
 sys.path.append(str(Path(__file__).parent))
 
-control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
+control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
 
 BROKER = "localhost"
 TOPIC = "drone/control"
@@ -18,20 +18,27 @@ STATUS_TOPIC = "drone/status"
 status_client = mqtt.Client()
 status_client.connect(BROKER, 1883, 60)
 
+def publish_status(status):
+    status_client.publish(STATUS_TOPIC, json.dumps(status))
+    print(f"📤 发布状态: {status}")
+
 async def get_status():
     try:
         # 获取当前位置
-        async for pos in control.drone.telemetry.position_velocity_ned():
-            altitude = -pos.position.down_m
-            break
-        else:
+        try:
+            async for pos in control.drone.telemetry.position_velocity_ned():
+                altitude = -pos.position.down_m
+                break
+        except:
             altitude = 0
         
         # 获取是否解锁
-        armed = False
-        async for armed_state in control.drone.telemetry.armed():
-            armed = armed_state
-            break
+        try:
+            async for armed_state in control.drone.telemetry.armed():
+                armed = armed_state
+                break
+        except:
+            armed = False
         
         # 获取飞行状态 (简化)
         flying = altitude > 0.1
@@ -44,7 +51,7 @@ async def get_status():
         }
     except Exception as e:
         print(f"❌ 获取状态失败: {e}")
-        return {"error": str(e)}
+        return {"error": str(e), "timestamp": asyncio.get_event_loop().time()}
 
 async def status_publisher():
     while True:
@@ -132,17 +139,27 @@ client.on_connect = on_connect
 client.on_message = on_message
 
 client.connect(BROKER, 1883, 60)
+client.loop_start()  # 启动MQTT循环线程
 
 # 启动异步任务来运行无人机连接等
 async def main():
     global status_task
     print("🚀 启动无人机控制系统")
     
+    # 连接无人机
+    try:
+        await control.connect()
+        print("✅ 无人机连接成功")
+    except Exception as e:
+        print(f"❌ 无人机连接失败: {e}")
+        return
+    
     # 启动状态发布器
     status_task = asyncio.create_task(status_publisher())
     
-    # 这里可以添加初始化代码
-    client.loop_forever()
+    # 保持运行
+    while True:
+        await asyncio.sleep(1)
 
 if __name__ == '__main__':
     asyncio.run(main())

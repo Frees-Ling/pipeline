@@ -8,6 +8,14 @@ app = Flask(__name__)
 CORS(app)
 socketio = SocketIO(app, cors_allowed_origins="*")
 
+@socketio.on('connect')
+def handle_connect():
+    print("🔗 SocketIO客户端连接成功")
+
+@socketio.on('disconnect')
+def handle_disconnect():
+    print("🔌 SocketIO客户端断开连接")
+
 BROKER = "localhost"
 TOPIC = "drone/control"
 STATUS_TOPIC = "drone/status"
@@ -18,13 +26,17 @@ try:
     print("✅ Flask MQTT连接成功")
 except Exception as e:
     print(f"❌ Flask MQTT连接失败: {e}")
+    print("⚠️ 继续启动，但MQTT功能可能不工作")
 
 def on_mqtt_message(client, userdata, msg):
+    print(f"📨 Flask收到MQTT消息: {msg.topic} - {msg.payload.decode()}")
     if msg.topic == STATUS_TOPIC:
         try:
             data = json.loads(msg.payload.decode())
             socketio.emit('status_update', data)
+            print(f"📤 发送SocketIO状态更新: {data}")
         except Exception as e:
+            print(f"❌ 处理状态消息失败: {e}")
             print(f"❌ 解析状态消息失败: {e}")
 
 mqtt_client.on_message = on_mqtt_message
@@ -63,7 +75,7 @@ def handle_connect():
 if __name__ == '__main__':
     try:
         print("🚀 启动Flask应用...")
-        socketio.run(app, host="0.0.0.0", port=5051, debug=True)
+        socketio.run(app, host="0.0.0.0", port=5053, debug=True)
     except Exception as e:
         print(f"❌ Flask启动失败: {e}")
         import traceback
