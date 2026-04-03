@@ -26,6 +26,12 @@ pip install flask paho-mqtt mavsdk
 # 安装MQTT Broker
 brew install mosquitto
 brew services start mosquitto
+
+# Windows
+[mosquitto](https://mosquitto.org/download/)
+
+# Linux
+snap install mosquitto
 ```
 
 ## 运行步骤
