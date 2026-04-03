@@ -737,6 +737,8 @@
         </div>
         <div class="small-note"><span><i class="far fa-clock"></i> <span id="currentTime"></span></span><span><i class="fas fa-chart-line"></i> 管段 K3+212 · 高度 <span id="footerAltitude">0.0</span>m</span></div>
     </div>
+
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
 </div>
 
 <script>
@@ -753,8 +755,29 @@
  */
 
 (function() {
-    // ========== 配置区域 ==========
-    const CONFIG = {
+    // ========== SocketIO 连接 ==========
+    const socket = io();
+
+    socket.on('connect', () => {
+        console.log('Connected to server');
+    });
+
+    socket.on('status_update', (data) => {
+        console.log('Status update:', data);
+        if (data.message) {
+            showNotification(data.message, data.error ? 'error' : 'success');
+        }
+        if (data.altitude !== undefined) {
+            uavState.altitude = data.altitude;
+            updateTerminalDisplay();
+        }
+        if (data.armed !== undefined) {
+            uavState.isArmed = data.armed;
+        }
+        if (data.flying !== undefined) {
+            uavState.isFlying = data.flying;
+        }
+    });
         // Flask 后端地址
         API_BASE_URL: '',  // 空字符串表示同域，或填写 'http://192.168.2.137:5050'
 

@@ -12,9 +12,17 @@ control = MainControl(port="/dev/cu.usbserial-130", baudrate="115200")
 
 BROKER = "localhost"
 TOPIC = "drone/control"
+STATUS_TOPIC = "drone/status"
+
+# MQTT客户端用于发布状态
+status_client = mqtt.Client()
+status_client.connect(BROKER, 1883, 60)
 
 # 全局事件循环
 loop = asyncio.get_event_loop()
+
+def publish_status(data):
+    status_client.publish(STATUS_TOPIC, json.dumps(data))
 
 def on_connect(client, userdata, flags, rc):
     print("✅ 已连接 MQTT")
@@ -44,40 +52,49 @@ async def handle_command(command, extra):
             await control.connect()  # 连接无人机
             await control.arm()
             print("✅ 解锁成功")
+            publish_status({"armed": True, "message": "无人机已解锁"})
         elif command == "disarm":
             print("🔒 执行上锁")
             await control.disarm()
             print("✅ 上锁成功")
+            publish_status({"armed": False, "message": "无人机已上锁"})
         elif command == "takeoff":
             height = extra.get('altitude', 1.0)
             print(f"🚁 执行起飞，高度: {height}m")
             await control.takeoff(height=height)
             print("✅ 起飞成功")
+            publish_status({"flying": True, "altitude": height, "message": f"已起飞至{height}m"})
         elif command == "forward":
             distance = extra.get('distance', 1.0)  # 默认1m
             print(f"➡️ 执行前进，距离: {distance}m")
             await control.forword(distance)
             print("✅ 前进成功")
+            publish_status({"message": f"前进{distance}m完成"})
         elif command == "land":
             print("🛬 执行降落")
             await control.land()
             print("✅ 降落成功")
+            publish_status({"flying": False, "altitude": 0, "message": "降落完成"})
         elif command == "hover":
             seconds = extra.get('seconds', 1)
             print(f"⏸️ 执行悬停，时间: {seconds}s")
             await control.hover(seconds)
             print("✅ 悬停成功")
+            publish_status({"message": f"悬停{seconds}秒完成"})
         elif command == "emergency":
             print("🚨 执行紧急停止")
             await control.land()  # 紧急降落
             print("✅ 紧急停止成功")
+            publish_status({"emergency": True, "message": "紧急停止"})
         else:
             print(f"❓ 未知指令: {command}")
+            publish_status({"error": f"未知指令: {command}"})
         print(f"🏁 指令 {command} 执行完成")
     except Exception as e:
         print(f"❌ 执行指令失败: {command}, 错误: {e}")
         import traceback
         traceback.print_exc()
+        publish_status({"error": f"指令{command}失败: {str(e)}"})
 
 client = mqtt.Client(protocol=mqtt.MQTTv311)
 client.on_connect = on_connect
