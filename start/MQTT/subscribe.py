@@ -22,7 +22,7 @@ BAUDRATE = 115200                   # 串口波特率
 STATUS_INTERVAL = 0.15              # 状态发布间隔（秒）
 TELEMETRY_WARNING_SECONDS = 10.0    # 遥测超时警告时间
 RECONNECT_BACKOFF_SECONDS = 8.0     # 重连间隔时间
-FAST_PUBLISH_INTERVAL = 0.1         # 快速发布间隔
+FAST_PUBLISH_INTERVAL = 0.01         # 快速发布间隔
 
 
 # 无人机服务主类：负责 MQTT 通信、指令执行、状态上报
