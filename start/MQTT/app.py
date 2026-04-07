@@ -14,7 +14,7 @@ BROKER = "localhost"                # MQTT 服务器地址
 BROKER_PORT = 1883                  # MQTT端口
 CONTROL_TOPIC = "drone/control"     # 发送控制指令的MQTT主题
 STATUS_TOPIC = "drone/status"       # 接收无人机状态的MQTT主题
-HTTP_PORT = 5050                    # Web服务端口
+HTTP_PORT = 5051                    # Web服务端口
 DEBUG_MODE = False                  # Flask调试模式
 
 # ====================== 初始化默认状态 ======================

@@ -227,6 +227,7 @@ class MainControl(SafeControl):
 
             async for pos in self.drone.telemetry.position_velocity_ned():
                 h = -pos.position.down_m
+                self.log.info(f"当前高度: {h:.2f}m, 目标高度: {height:.2f}m")
                 if h >= height - 0.05:
                     self.current_h = h
                     self.log.success(f"到达高度: {h:.2f}m")
@@ -263,7 +264,7 @@ class MainControl(SafeControl):
                 de = pos.position.east_m
 
                 remain = math.sqrt((dn - target_n)**2 + (de - target_e)**2)
-
+                self.log.info(f"已经前进距离：{distance - remain:.2f}m, 剩余距离: {remain:.2f}m")
                 if remain < 0.1:
                     self.log.success(f"前进完成")
                     return
@@ -272,23 +273,24 @@ class MainControl(SafeControl):
     async def land(self):
         self.log.info("开始降落")
 
-        try:
-            await self.drone.offboard.stop()
-            self.log.info("退出Offboard")
-        except Exception as e:
-            self.log.warn(f"Offboard退出异常: {e}")
+        # try:
+        #     await self.drone.offboard.stop()
+        #     self.log.info("退出Offboard")
+        # except Exception as e:
+        #     self.log.warn(f"Offboard退出异常: {e}")
 
         await self.drone.action.land()
 
         while True:
             async for pos in self.drone.telemetry.position_velocity_ned():
+                self.log.info(f"当前高度: {-pos.position.down_m:.2f}m")
                 if -pos.position.down_m < 0.1:
                     self.log.success("已降落")
                     return
             await asyncio.sleep(1)
             
     async def hover(self, second=1):
-        print(f"悬停 {second} 秒")
+        self.log.info(f"悬停 {second * 5} 秒")
         
         async for position in self.drone.telemetry.position_velocity_ned():
             self.current_n = position.position.north_m
@@ -305,11 +307,12 @@ class MainControl(SafeControl):
             current_yaw
         )
         
-        for _ in range(second * 10):
+        for i in range(second * 10):
+            self.log.info(f"悬停 { i * 0.5:.1f} 秒")
             await self.drone.offboard.set_position_ned(hover_position)
             await asyncio.sleep(0.5)
             
-        print("悬停结束")
+        self.log.info("悬停结束")
 
     async def arm(self):
         self.log.info("解锁电机")
@@ -317,10 +320,11 @@ class MainControl(SafeControl):
 
     async def disarm(self):
         self.log.info("上锁电机")
+        await asyncio.sleep(2.0)
         await self.drone.action.disarm()
 
 async def main():
-    control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
+    control = MainControl(port="/dev/ttyS0", baudrate="115200")
 
     try:
         await control.safe_run(control.connect(), "连接")

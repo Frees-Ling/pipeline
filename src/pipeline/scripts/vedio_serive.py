@@ -13,7 +13,7 @@ lock = threading.Lock()
 def camera_thread():
     global latest_frame
 
-    cap = cv2.VideoCapture(9)  # ⚠️ 改成你的设备
+    cap = cv2.VideoCapture(0)  # ⚠️ 改成你的设备
 
     if not cap.isOpened():
         rospy.logerr("摄像头打开失败")

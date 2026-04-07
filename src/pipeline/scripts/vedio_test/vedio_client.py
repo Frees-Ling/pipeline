@@ -16,7 +16,7 @@ lock = threading.Lock()
 async def receive_ws():
     global latest_frame
 
-    uri = "ws://192.168.2.27:8765"  # ⚠️ 改成开发板IP
+    uri = "ws://10.168.1.213:8765"  # ⚠️ 改成开发板IP
 
     async with websockets.connect(uri) as websocket:
         print("已连接开发板")
