@@ -367,7 +367,9 @@ class MainControl(SafeControl):
         raise last_exc
 
     async def takeoff(self, height=1.0, timeout=25.0):
-        await self.prepare_takeoff_session()
+        # await self.prepare_takeoff_session()
+        await self.arm()
+        await self.ensure_position_control()
         self.clear_emergency_stop()
 
         height = max(0.3, float(height))

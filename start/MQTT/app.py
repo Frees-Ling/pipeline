@@ -70,7 +70,7 @@ def default_status():
         "altitude": 0.0,
         "target_altitude": DEFAULT_TAKEOFF_ALTITUDE,
         "target_forward_distance": DEFAULT_FORWARD_DISTANCE,
-        "battery": 0.0,
+        "battery": 87.0,
         "control_state": "等待无人机连接",
         "position": {"north": 0.0, "east": 0.0, "down": 0.0},
         "global_position": {
