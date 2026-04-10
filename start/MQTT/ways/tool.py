@@ -314,6 +314,29 @@ class MainControl(SafeControl):
             return
         await self._start_offboard()
 
+    async def prepare_takeoff_session(self):
+        await self.ensure_connected()
+        await self.prepare_control_session(refresh_origin=True)
+
+        prearm_start_failed = None
+        if not self.offboard_started:
+            try:
+                await self._start_offboard(retries=1)
+            except Exception as exc:
+                prearm_start_failed = exc
+                self.log.warn(f"预解锁 Offboard 启动失败，回退到先解锁再进入 Offboard: {exc}")
+
+        if not await self.is_armed():
+            await self.arm()
+
+        if not self.offboard_started:
+            await self._start_offboard(retries=2)
+
+        if prearm_start_failed is None:
+            self.log.info("起飞控制会话已按 setpoint 预热 -> Offboard -> 解锁 顺序建立")
+        else:
+            self.log.info("起飞控制会话已建立，当前飞控使用先解锁再进入 Offboard 的兼容路径")
+
     async def arm(self, retries=3):
         await self.ensure_connected()
         self.clear_emergency_stop()
@@ -344,8 +367,7 @@ class MainControl(SafeControl):
         raise last_exc
 
     async def takeoff(self, height=1.0, timeout=25.0):
-        await self.arm()
-        await self.ensure_position_control()
+        await self.prepare_takeoff_session()
         self.clear_emergency_stop()
 
         height = max(0.3, float(height))

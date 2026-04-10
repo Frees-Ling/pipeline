@@ -361,6 +361,41 @@
             gap: 14px;
         }
 
+        .video-config {
+            padding: 16px;
+            border-radius: 20px;
+            background: rgba(7, 18, 27, 0.62);
+            border: 1px solid rgba(48, 78, 98, 0.8);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .video-config h3 {
+            font-size: 18px;
+        }
+
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .video-field {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .video-field.full {
+            grid-column: 1 / -1;
+        }
+
+        .video-field span {
+            color: var(--muted);
+            font-size: 13px;
+        }
+
         .detection-point {
             flex: 1;
             padding: 18px;
@@ -390,7 +425,7 @@
 
         .cam-actions {
             display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
+            grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
         }
 
@@ -486,6 +521,57 @@
             color: white;
             font-size: 14px;
             font-weight: 800;
+        }
+
+        .small-btn.secondary,
+        .cam-btn.secondary {
+            background: linear-gradient(180deg, #407ca5, #224d68);
+        }
+
+        .frame-gallery {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .frame-card {
+            overflow: hidden;
+            border-radius: 16px;
+            border: 1px solid rgba(48, 78, 98, 0.8);
+            background: rgba(7, 18, 27, 0.72);
+        }
+
+        .frame-card img {
+            display: block;
+            width: 100%;
+            height: 108px;
+            object-fit: cover;
+            background: #07131b;
+        }
+
+        .frame-meta {
+            padding: 10px 12px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .frame-meta strong {
+            font-size: 13px;
+        }
+
+        .frame-meta span {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .frame-empty {
+            padding: 14px;
+            border-radius: 16px;
+            border: 1px dashed rgba(83, 140, 177, 0.35);
+            color: var(--muted);
+            font-size: 13px;
+            text-align: center;
         }
 
         .terminal-layout {
@@ -813,10 +899,35 @@
                                     <p>当前区域：锚段 7B</p>
                                     <p>识别点位：P12</p>
                                 </div>
+                                <div class="video-config">
+                                    <h3>视频流截取设置</h3>
+                                    <div class="video-grid">
+                                        <label class="video-field">
+                                            <span>巡检画面</span>
+                                            <select class="field-input" id="captureScene">
+                                                <option value="实时巡检画面">实时巡检画面</option>
+                                                <option value="异常检测画面">异常检测画面</option>
+                                                <option value="巡检重点画面">巡检重点画面</option>
+                                            </select>
+                                        </label>
+                                        <label class="video-field">
+                                            <span>关键帧间隔 (ms)</span>
+                                            <input class="field-input" type="number" id="captureInterval" value="1500" min="200" max="10000" step="100">
+                                        </label>
+                                        <label class="video-field full">
+                                            <span>视频流地址</span>
+                                            <input class="field-input" type="text" id="streamUrl" value="http://10.168.1.213:5050/">
+                                        </label>
+                                    </div>
+                                </div>
                                 <div class="cam-actions">
-                                    <button class="cam-btn" id="camRecordBtn"><i class="fas fa-circle"></i> 录像</button>
-                                    <button class="cam-btn" id="camCaptureBtn"><i class="fas fa-camera"></i> 抓拍</button>
-                                    <button class="cam-btn" id="camStreamBtn"><i class="fas fa-rotate"></i> 刷新流</button>
+                                    <button class="cam-btn" id="startVideoCaptureBtn"><i class="fas fa-bolt"></i> 启动视频流截取</button>
+                                    <button class="cam-btn secondary" id="stopVideoCaptureBtn"><i class="fas fa-stop"></i> 停止截取</button>
+                                    <button class="cam-btn" id="camCaptureBtn"><i class="fas fa-camera"></i> 手动抓拍</button>
+                                    <button class="cam-btn secondary" id="camStreamBtn"><i class="fas fa-rotate"></i> 刷新流</button>
+                                </div>
+                                <div class="frame-gallery" id="frameGallery">
+                                    <div class="frame-empty">关键帧将在这里显示</div>
                                 </div>
                             </div>
                         </div>
@@ -836,10 +947,10 @@
                         </div>
                         <div class="input-row">
                             <label class="field-label" for="targetAltitude">起飞高度 (m)</label>
-                            <input class="field-input" type="number" id="targetAltitude" value="1.0" min="0.5" max="10" step="0.1">
-                            <button class="small-btn" id="setAltitudeBtn">同步高度</button>
+                            <input class="field-input" type="number" id="targetAltitude" value="1.5" min="0.5" max="10" step="0.1">
                             <label class="field-label" for="forwardDistance">前进距离 (m)</label>
-                            <input class="field-input" type="number" id="forwardDistance" value="2.0" min="0.1" max="5" step="0.1">
+                            <input class="field-input" type="number" id="forwardDistance" value="6.8" min="0.1" max="20" step="0.1">
+                            <button class="small-btn" id="syncProfileBtn">同步任务参数</button>
                         </div>
                     </div>
                 </section>
@@ -889,6 +1000,8 @@
                             <div class="term-line"><span class="term-label">响应状态</span><span class="term-value" id="lastResponse">等待中</span></div>
                             <div class="term-line"><span class="term-label">MQTT Topic</span><span class="term-value" id="mqttTopic">drone/control</span></div>
                             <div class="term-line"><span class="term-label">任务进度</span><span class="term-value" id="missionProgress">0%</span></div>
+                            <div class="term-line"><span class="term-label">设备在线</span><span class="term-value" id="deviceOnline">离线</span></div>
+                            <div class="term-line"><span class="term-label">全局定位</span><span class="term-value" id="globalPosition">0.000000, 0.000000</span></div>
                         </div>
                         <div class="section-title" style="margin-bottom: 2px;"><i class="fas fa-stream"></i><span>实时命令输出</span></div>
                         <div class="command-feed" id="commandFeed"></div>
@@ -930,22 +1043,46 @@
     <script>
         (() => {
             const CONTROL_TOPIC = "drone/control";
+            const VIDEO_CAPTURE_ENDPOINT = "/api/video/capture";
+            const VIDEO_MANUAL_CAPTURE_ENDPOINT = "/api/video/capture/manual";
             const DEFAULT_STATE = {
                 bridge_connected: false,
                 connected: false,
+                device_online: false,
                 armed: false,
                 flying: false,
                 busy: false,
                 emergency: false,
                 altitude: 0,
-                target_altitude: 1.0,
+                target_altitude: 1.5,
+                target_forward_distance: 6.8,
                 battery: 0,
                 control_state: "等待连接",
                 position: { north: 0, east: 0, down: 0 },
+                global_position: { latitude: 0, longitude: 0, absolute_altitude: 0, relative_altitude: 0 },
                 speed: { horizontal: 0, vertical: 0, ascend: 0, descend: 0 },
                 attitude: { tilt: 0, yaw: 0, roll: 0, pitch: 0 },
+                health: { local_position_ok: false, armable: false },
                 environment: { env_temp: 0, humidity: 0, body_temp: 0, co: 0, h2s: 0, ch4: 0, o2: 0 },
                 mission: { active: false, step: "待机", progress: 0 },
+                mqtt: {
+                    broker: "localhost",
+                    port: 1883,
+                    control_topic: CONTROL_TOPIC,
+                    status_topic: "drone/status",
+                    subscriber_online: false
+                },
+                video: {
+                    stream_url: "http://10.168.1.213:5050/",
+                    capture_active: false,
+                    scene: "实时巡检画面",
+                    keyframe_interval_ms: 1500,
+                    change_threshold: 18.0,
+                    capture_count: 0,
+                    last_capture_reason: "待机",
+                    last_capture_path: "",
+                    saved_frames: []
+                },
                 last_command: { name: "", status: "idle", message: "等待中", request_id: null, requested_at: null },
                 logs: []
             };
@@ -965,17 +1102,22 @@
                 cameraFallback: document.getElementById("cameraFallback"),
                 targetAltitude: document.getElementById("targetAltitude"),
                 forwardDistance: document.getElementById("forwardDistance"),
+                captureScene: document.getElementById("captureScene"),
+                captureInterval: document.getElementById("captureInterval"),
+                streamUrl: document.getElementById("streamUrl"),
                 armBtn: document.getElementById("armBtn"),
                 missionBtn: document.getElementById("missionBtn"),
                 takeoffBtn: document.getElementById("takeoffBtn"),
                 forwardBtn: document.getElementById("forwardBtn"),
                 hoverBtn: document.getElementById("hoverBtn"),
                 landBtn: document.getElementById("landBtn"),
-                setAltitudeBtn: document.getElementById("setAltitudeBtn"),
+                syncProfileBtn: document.getElementById("syncProfileBtn"),
                 globalEmergencyBtn: document.getElementById("globalEmergencyBtn"),
-                camRecordBtn: document.getElementById("camRecordBtn"),
+                startVideoCaptureBtn: document.getElementById("startVideoCaptureBtn"),
+                stopVideoCaptureBtn: document.getElementById("stopVideoCaptureBtn"),
                 camCaptureBtn: document.getElementById("camCaptureBtn"),
-                camStreamBtn: document.getElementById("camStreamBtn")
+                camStreamBtn: document.getElementById("camStreamBtn"),
+                frameGallery: document.getElementById("frameGallery")
             };
 
             let latestState = { ...DEFAULT_STATE };
@@ -1013,7 +1155,8 @@
                     land: "降落",
                     mission: "执行任务",
                     emergency: "紧急停桨",
-                    set_target_altitude: "设置起飞高度"
+                    set_target_altitude: "设置起飞高度",
+                    set_flight_profile: "同步任务参数"
                 };
                 return labels[command] || command || "无";
             }
@@ -1064,6 +1207,13 @@
                     return;
                 }
 
+                if (!latestState.mqtt.subscriber_online) {
+                    dom.networkLed.className = "network-led pending";
+                    dom.networkText.textContent = "控制订阅器未就绪";
+                    dom.networkSubtext.textContent = "MQTT 已连接，等待飞控控制服务心跳";
+                    return;
+                }
+
                 if (latestState.connected) {
                     dom.networkLed.className = "network-led online";
                     dom.networkText.textContent = "无人机已连接";
@@ -1083,6 +1233,7 @@
                 const attitude = state.attitude || DEFAULT_STATE.attitude;
                 const battery = Number(state.battery || 0);
                 const quality = evaluateAirQuality(environment);
+                const health = state.health || DEFAULT_STATE.health;
 
                 dom.headerStatusBadge.textContent = `控制状态 · ${state.control_state || "等待连接"}`;
 
@@ -1105,7 +1256,7 @@
 
                 document.getElementById("batteryText").innerHTML = `<i class="fas fa-battery-three-quarters"></i><span>电量 ${safeNumber(battery, 1)}%</span>`;
                 document.getElementById("linkText").innerHTML = state.connected
-                    ? `<i class="fas fa-link"></i><span>链路在线 · ${state.armed ? "已解锁" : "待命"}</span>`
+                    ? `<i class="fas fa-link"></i><span>链路在线 · ${state.armed ? "已解锁" : "待命"} · ${health.local_position_ok ? "定位正常" : "定位等待中"}</span>`
                     : `<i class="fas fa-unlink"></i><span>等待无人机连接</span>`;
 
                 text("statusTemp", safeNumber(environment.env_temp, 1));
@@ -1119,7 +1270,9 @@
 
             function updateTelemetry(state) {
                 const position = state.position || DEFAULT_STATE.position;
+                const globalPosition = state.global_position || DEFAULT_STATE.global_position;
                 const speed = state.speed || DEFAULT_STATE.speed;
+                const mqttState = state.mqtt || DEFAULT_STATE.mqtt;
                 const lastCommand = state.last_command || DEFAULT_STATE.last_command;
                 const mission = state.mission || DEFAULT_STATE.mission;
 
@@ -1133,8 +1286,13 @@
                 text("ctrlState", state.control_state || "待机");
                 text("lastRequest", `${commandLabel(lastCommand.name)} @ ${formatClock(lastCommand.requested_at)}`);
                 text("lastResponse", lastCommand.message || "等待中");
-                text("mqttTopic", CONTROL_TOPIC);
+                text("mqttTopic", mqttState.control_topic || CONTROL_TOPIC);
                 text("missionProgress", `${Math.round((mission.progress || 0) * 100)}%`);
+                text("deviceOnline", state.device_online ? "在线" : "离线");
+                text(
+                    "globalPosition",
+                    `${safeNumber(globalPosition.latitude, 6)}, ${safeNumber(globalPosition.longitude, 6)}`
+                );
             }
 
             function renderCommandFeed(logs) {
@@ -1157,6 +1315,73 @@
                 }).join("");
             }
 
+            function frameTime(timestamp) {
+                if (!timestamp) {
+                    return "--:--:--";
+                }
+                return new Date(Number(timestamp) * 1000).toLocaleTimeString("zh-CN", { hour12: false });
+            }
+
+            function refreshVideoStream(url) {
+                const streamUrl = (url || latestState.video.stream_url || DEFAULT_STATE.video.stream_url || "").trim();
+                if (!streamUrl) {
+                    dom.videoStream.style.display = "none";
+                    dom.cameraFallback.style.display = "flex";
+                    dom.camStatusText.textContent = "视频未配置";
+                    return;
+                }
+                dom.videoStream.dataset.baseSrc = streamUrl;
+                const separator = streamUrl.includes("?") ? "&" : "?";
+                dom.videoStream.src = `${streamUrl}${separator}t=${Date.now()}`;
+                dom.videoStream.style.display = "block";
+                dom.cameraFallback.style.display = "none";
+            }
+
+            function renderFrameGallery(frames) {
+                const items = Array.isArray(frames) ? frames.slice(0, 4) : [];
+                if (!items.length) {
+                    dom.frameGallery.innerHTML = '<div class="frame-empty">关键帧将在这里显示</div>';
+                    return;
+                }
+
+                dom.frameGallery.innerHTML = items.map((frame) => `
+                    <a class="frame-card" href="${frame.web_path}" target="_blank" rel="noreferrer">
+                        <img src="${frame.web_path}" alt="${frame.reason || '关键帧'}">
+                        <div class="frame-meta">
+                            <strong>${frame.reason || "关键帧"}</strong>
+                            <span>${frame.scene || "实时巡检画面"} · ${frameTime(frame.timestamp)}</span>
+                        </div>
+                    </a>
+                `).join("");
+            }
+
+            function renderVideoPanel(video) {
+                const streamUrl = (video.stream_url || DEFAULT_STATE.video.stream_url || "").trim();
+                if (document.activeElement !== dom.streamUrl) {
+                    dom.streamUrl.value = streamUrl;
+                }
+                if (document.activeElement !== dom.captureScene) {
+                    dom.captureScene.value = video.scene || DEFAULT_STATE.video.scene;
+                }
+                if (document.activeElement !== dom.captureInterval) {
+                    dom.captureInterval.value = String(Math.round(Number(video.keyframe_interval_ms || DEFAULT_STATE.video.keyframe_interval_ms)));
+                }
+
+                if (streamUrl && dom.videoStream.dataset.baseSrc !== streamUrl) {
+                    refreshVideoStream(streamUrl);
+                }
+
+                if (!streamUrl) {
+                    dom.camStatusText.textContent = "视频未配置";
+                } else if (video.capture_active) {
+                    dom.camStatusText.textContent = `${video.scene || "实时巡检画面"} · 自动截帧中`;
+                } else {
+                    dom.camStatusText.textContent = `实时视频 · ${video.last_capture_reason || "待机"}`;
+                }
+
+                renderFrameGallery(video.saved_frames || []);
+            }
+
             function updateEmergency(state) {
                 if (state.emergency) {
                     dom.emergencyLed.classList.add("alert");
@@ -1172,6 +1397,8 @@
                 const busy = !!state.busy;
                 const emergency = !!state.emergency;
                 const flying = !!state.flying || Number(state.altitude) > 0.15;
+                const video = state.video || DEFAULT_STATE.video;
+                const hasVideo = !!(video.stream_url || "").trim();
 
                 dom.armBtn.disabled = busy && !emergency;
                 dom.missionBtn.disabled = busy || emergency;
@@ -1179,12 +1406,19 @@
                 dom.forwardBtn.disabled = busy || emergency || !flying;
                 dom.hoverBtn.disabled = busy || emergency || !flying;
                 dom.landBtn.disabled = busy || emergency || (!flying && !state.connected);
-                dom.setAltitudeBtn.disabled = busy;
+                dom.syncProfileBtn.disabled = busy;
                 dom.globalEmergencyBtn.disabled = !state.connected && !flying;
+                dom.startVideoCaptureBtn.disabled = !hasVideo;
+                dom.stopVideoCaptureBtn.disabled = !video.capture_active;
+                dom.camCaptureBtn.disabled = !hasVideo;
+                dom.camStreamBtn.disabled = !hasVideo;
 
                 dom.missionBtn.innerHTML = state.mission && state.mission.active
                     ? '<i class="fas fa-spinner fa-spin"></i> 任务执行中'
                     : '<i class="fas fa-route"></i> 执行任务';
+                dom.startVideoCaptureBtn.innerHTML = video.capture_active
+                    ? '<i class="fas fa-bolt"></i> 自动截帧运行中'
+                    : '<i class="fas fa-bolt"></i> 启动视频流截取';
             }
 
             function renderState(snapshot) {
@@ -1192,19 +1426,27 @@
                     ...DEFAULT_STATE,
                     ...snapshot,
                     position: { ...DEFAULT_STATE.position, ...(snapshot.position || {}) },
+                    global_position: { ...DEFAULT_STATE.global_position, ...(snapshot.global_position || {}) },
                     speed: { ...DEFAULT_STATE.speed, ...(snapshot.speed || {}) },
                     attitude: { ...DEFAULT_STATE.attitude, ...(snapshot.attitude || {}) },
+                    health: { ...DEFAULT_STATE.health, ...(snapshot.health || {}) },
                     environment: { ...DEFAULT_STATE.environment, ...(snapshot.environment || {}) },
                     mission: { ...DEFAULT_STATE.mission, ...(snapshot.mission || {}) },
+                    mqtt: { ...DEFAULT_STATE.mqtt, ...(snapshot.mqtt || {}) },
+                    video: { ...DEFAULT_STATE.video, ...(snapshot.video || {}) },
                     last_command: { ...DEFAULT_STATE.last_command, ...(snapshot.last_command || {}) }
                 };
 
                 if (document.activeElement !== dom.targetAltitude) {
                     dom.targetAltitude.value = safeNumber(latestState.target_altitude, 1);
                 }
+                if (document.activeElement !== dom.forwardDistance) {
+                    dom.forwardDistance.value = safeNumber(latestState.target_forward_distance, 1);
+                }
                 updateNetworkIndicator();
                 updateStatusBar(latestState);
                 updateTelemetry(latestState);
+                renderVideoPanel(latestState.video);
                 renderCommandFeed(latestState.logs);
                 updateEmergency(latestState);
                 updateButtons(latestState);
@@ -1239,6 +1481,36 @@
                 }
             }
 
+            async function sendVideoRequest(url, payload = {}) {
+                const response = await fetch(url, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Accept": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.message || `HTTP ${response.status}`);
+                }
+                return data;
+            }
+
+            async function withVideo(url, payload, successHint) {
+                try {
+                    const result = await sendVideoRequest(url, payload);
+                    if (result.video || result.frame) {
+                        await loadInitialState();
+                    }
+                    if (successHint) {
+                        showToast(successHint, "success");
+                    }
+                } catch (error) {
+                    showToast(error.message || "视频请求失败", "error");
+                }
+            }
+
             function validateRange(input, minimum, maximum, fallback) {
                 const value = Number.parseFloat(input.value);
                 if (!Number.isFinite(value) || value < minimum || value > maximum) {
@@ -1248,22 +1520,50 @@
                 return value;
             }
 
+            function validateIntegerRange(input, minimum, maximum, fallback) {
+                const value = Math.round(Number.parseFloat(input.value));
+                if (!Number.isFinite(value) || value < minimum || value > maximum) {
+                    input.value = String(fallback);
+                    return fallback;
+                }
+                return value;
+            }
+
+            function currentFlightProfile() {
+                const altitude = validateRange(dom.targetAltitude, 0.5, 10.0, 1.5);
+                const distance = validateRange(dom.forwardDistance, 0.1, 20.0, 6.8);
+                return { altitude, distance };
+            }
+
+            function currentVideoConfig() {
+                return {
+                    scene: dom.captureScene.value || "实时巡检画面",
+                    stream_url: (dom.streamUrl.value || "").trim(),
+                    keyframe_interval_ms: validateIntegerRange(dom.captureInterval, 200, 10000, 1500)
+                };
+            }
+
             function bindEvents() {
                 dom.armBtn.addEventListener("click", async () => {
                     await withCommand("arm", {}, "解锁指令已发送");
                 });
 
                 dom.missionBtn.addEventListener("click", async () => {
-                    await withCommand("mission", {}, "任务指令已发送：起飞 1m -> 悬停 5s -> 前进 2m -> 悬停 5s -> 降落");
+                    const profile = currentFlightProfile();
+                    await withCommand(
+                        "mission",
+                        profile,
+                        `任务指令已发送：起飞 ${profile.altitude.toFixed(1)}m -> 前进 ${profile.distance.toFixed(1)}m -> 旋转 180° -> 前进 ${profile.distance.toFixed(1)}m -> 降落`
+                    );
                 });
 
                 dom.takeoffBtn.addEventListener("click", async () => {
-                    const altitude = validateRange(dom.targetAltitude, 0.5, 10.0, 1.0);
+                    const altitude = currentFlightProfile().altitude;
                     await withCommand("takeoff", { altitude }, `起飞指令已发送，目标高度 ${altitude.toFixed(1)}m`);
                 });
 
                 dom.forwardBtn.addEventListener("click", async () => {
-                    const distance = validateRange(dom.forwardDistance, 0.1, 5.0, 2.0);
+                    const distance = currentFlightProfile().distance;
                     await withCommand("forward", { distance }, `前进指令已发送，目标距离 ${distance.toFixed(1)}m`);
                 });
 
@@ -1275,28 +1575,37 @@
                     await withCommand("land", {}, "降落指令已发送");
                 });
 
-                dom.setAltitudeBtn.addEventListener("click", async () => {
-                    const altitude = validateRange(dom.targetAltitude, 0.5, 10.0, 1.0);
-                    await withCommand("set_target_altitude", { altitude }, `起飞高度已同步为 ${altitude.toFixed(1)}m`);
+                dom.syncProfileBtn.addEventListener("click", async () => {
+                    const profile = currentFlightProfile();
+                    await withCommand(
+                        "set_flight_profile",
+                        profile,
+                        `任务参数已同步：起飞 ${profile.altitude.toFixed(1)}m，前进 ${profile.distance.toFixed(1)}m`
+                    );
                 });
 
                 dom.globalEmergencyBtn.addEventListener("click", async () => {
                     await withCommand("emergency", { priority: "critical" }, "紧急停桨指令已发送");
                 });
 
-                dom.camRecordBtn.addEventListener("click", () => {
-                    showToast("录像按钮已触发，当前版本仅保留前端反馈", "info");
+                dom.startVideoCaptureBtn.addEventListener("click", async () => {
+                    const config = currentVideoConfig();
+                    refreshVideoStream(config.stream_url);
+                    await withVideo(VIDEO_CAPTURE_ENDPOINT, { enabled: true, ...config }, "视频流关键帧截取已启动");
                 });
 
-                dom.camCaptureBtn.addEventListener("click", () => {
-                    showToast("抓拍按钮已触发，当前版本仅保留前端反馈", "info");
+                dom.stopVideoCaptureBtn.addEventListener("click", async () => {
+                    await withVideo(VIDEO_CAPTURE_ENDPOINT, { enabled: false }, "视频流关键帧截取已停止");
+                });
+
+                dom.camCaptureBtn.addEventListener("click", async () => {
+                    const config = currentVideoConfig();
+                    refreshVideoStream(config.stream_url);
+                    await withVideo(VIDEO_MANUAL_CAPTURE_ENDPOINT, config, "手动抓拍成功");
                 });
 
                 dom.camStreamBtn.addEventListener("click", () => {
-                    dom.videoStream.src = `http://10.168.1.213:5050/?t=${Date.now()}`;
-                    dom.videoStream.style.display = "block";
-                    dom.cameraFallback.style.display = "none";
-                    dom.camStatusText.textContent = "实时视频";
+                    refreshVideoStream((dom.streamUrl.value || "").trim());
                     showToast("视频流已刷新", "info");
                 });
 
