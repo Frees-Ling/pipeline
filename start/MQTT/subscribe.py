@@ -24,8 +24,8 @@ TELEMETRY_WARNING_SECONDS = 10.0    # 遥测超时警告时间
 RECONNECT_BACKOFF_SECONDS = 8.0     # 重连间隔时间
 FAST_PUBLISH_INTERVAL = 0.01         # 快速发布间隔
 
-set_alitude = 1.5
-set_forward = 5.0
+set_alitude = 1.5 #525
+set_forward = 6.8 #535
 
 
 # 无人机服务主类：负责 MQTT 通信、指令执行、状态上报
@@ -522,7 +522,7 @@ class DroneService:
         self._append_log("任务完成: 起飞 1m -> 悬停 5s -> 前进 2m -> 悬停 5s -> 降落", "success")
 
     # 任务：起飞到1米
-    async def _mission_takeoff(self, set_alitude):
+    async def _mission_takeoff(self, set_alitude=1.4):
         self.state["target_altitude"] = set_alitude
         await self.ensure_armed()
         await self.control.takeoff(set_alitude)
@@ -532,7 +532,7 @@ class DroneService:
         await self.control.hover(5)
 
     # 任务：前进2米
-    async def _mission_forward(self, set_forward):
+    async def _mission_forward(self, set_forward=6.0):
         await self.control.forward(set_forward)
 
     # 任务：悬停5秒
