@@ -332,7 +332,7 @@ async def main():
         await control.safe_run(control.arm(), "解锁")
         await control.safe_run(control.takeoff(1.0), "起飞")
         await control.safe_run(control.hover(second=1),"悬停")
-        await control.safe_run(control.forword(2.0), "前进")
+        await control.safe_run(control.forword(1.0), "前进")
         await control.safe_run(control.hover(second=1),"悬停")
         await control.safe_run(control.land(), "降落")
         await control.safe_run(control.disarm(), "上锁")

@@ -396,32 +396,7 @@
             font-size: 13px;
         }
 
-        .detection-point {
-            flex: 1;
-            padding: 18px;
-            border-radius: 20px;
-            background: rgba(7, 18, 27, 0.62);
-            border: 1px solid rgba(48, 78, 98, 0.8);
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 10px;
-            text-align: center;
-        }
-
-        .detection-point i {
-            color: var(--info);
-            font-size: 32px;
-        }
-
-        .detection-point h3 {
-            font-size: 20px;
-        }
-
-        .detection-point p {
-            color: var(--muted);
-            line-height: 1.5;
-        }
+        /* 检测点板块已删除，相关样式保留无影响 */
 
         .cam-actions {
             display: grid;
@@ -783,6 +758,248 @@
                 min-width: 0;
             }
         }
+
+        /* ========== 紧凑优化 - 保证全内容无滚动条 ========== */
+        html, body {
+            overflow: hidden !important;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        body {
+            overflow-y: hidden !important;
+        }
+
+        .page {
+            height: 100vh;
+            overflow-y: auto !important;
+            padding: 68px 16px 12px !important;
+        }
+
+        /* 隐藏滚动条但保留功能（保证没有任何滚动条出现，内容完全可见） */
+        .page::-webkit-scrollbar {
+            display: none;
+        }
+        .page {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 全局缩放：减小所有间距、字体、内边距，使内容适应屏幕高度 */
+        .card-inner {
+            padding: 10px 14px !important;
+        }
+
+        .dashboard {
+            gap: 10px !important;
+        }
+
+        .column {
+            gap: 10px !important;
+        }
+
+        .stats-grid {
+            gap: 10px !important;
+        }
+
+        .gas-grid, .env-grid, .ctrl-btn-grid, .terminal-grid, .cam-actions {
+            gap: 8px !important;
+        }
+
+        .gas-item, .env-item {
+            padding: 8px 10px !important;
+        }
+
+        .gas-value, .env-number {
+            margin-top: 6px !important;
+            font-size: 24px !important;
+        }
+
+        .gas-name, .env-label, .gas-range, .field-label, .term-label, .video-field span, .frame-meta span, .status-chip, .foot-strip {
+            font-size: 12px !important;
+        }
+
+        .gas-unit, .env-unit {
+            font-size: 11px !important;
+        }
+
+        .section-title {
+            margin-bottom: 8px !important;
+            font-size: 14px !important;
+        }
+
+        .hero-text h1 {
+            font-size: 22px !important;
+        }
+
+        .hero-text p {
+            font-size: 12px !important;
+            margin-top: 2px !important;
+        }
+
+        .hero-badge {
+            padding: 6px 10px !important;
+            font-size: 11px !important;
+        }
+
+        .logo {
+            width: 48px !important;
+            height: 48px !important;
+            font-size: 24px !important;
+        }
+
+        .drone-btn {
+            min-height: 48px !important;
+            padding: 8px 6px !important;
+            font-size: 14px !important;
+        }
+
+        .cam-btn {
+            padding: 8px 6px !important;
+            font-size: 12px !important;
+        }
+
+        .small-btn {
+            height: 36px !important;
+            padding: 0 12px !important;
+            font-size: 12px !important;
+        }
+
+        .field-input {
+            height: 34px !important;
+            font-size: 13px !important;
+            padding: 0 8px !important;
+        }
+
+        .input-row {
+            gap: 6px !important;
+        }
+
+        .camera-feed {
+            min-height: 240px !important;
+        }
+
+        .video-config {
+            padding: 10px 12px !important;
+            gap: 8px !important;
+        }
+        .video-config h3 {
+            font-size: 14px !important;
+        }
+
+        .frame-card img {
+            height: 70px !important;
+        }
+        .frame-meta {
+            padding: 6px 8px 8px !important;
+        }
+        .frame-meta strong {
+            font-size: 11px !important;
+        }
+
+        .term-line {
+            padding: 6px 10px !important;
+        }
+        .term-value {
+            font-size: 13px !important;
+        }
+
+        .command-feed {
+            max-height: 180px !important;
+            gap: 6px !important;
+        }
+        .command-entry {
+            padding: 6px 10px !important;
+            font-size: 11px !important;
+            gap: 6px !important;
+        }
+        .command-time {
+            font-size: 10px !important;
+        }
+
+        .emergency-status {
+            padding: 8px 12px !important;
+        }
+        .emergency-btn {
+            min-height: 56px !important;
+            font-size: 22px !important;
+        }
+
+        .status-strip {
+            margin-top: 8px !important;
+            gap: 8px !important;
+        }
+        .status-chip {
+            padding: 6px 8px !important;
+            font-size: 11px !important;
+        }
+
+        .foot-strip {
+            font-size: 11px !important;
+            gap: 8px !important;
+        }
+
+        .floating-status {
+            top: 12px !important;
+            right: 12px !important;
+            padding: 8px 12px !important;
+            min-width: 180px !important;
+        }
+        .network-title {
+            font-size: 12px !important;
+        }
+        .network-subtitle {
+            font-size: 10px !important;
+        }
+
+        .feed-chip, .feed-footer {
+            font-size: 10px !important;
+            padding: 4px 8px !important;
+        }
+
+        .frame-empty {
+            padding: 8px !important;
+            font-size: 11px !important;
+        }
+
+        /* 保证右侧命令区域不出现内部滚动条 */
+        .command-feed {
+            overflow-y: visible !important;
+            max-height: none !important;
+        }
+
+        /* 彻底移除所有外部滚动痕迹 */
+        body, .page, .command-feed, .terminal-grid, .frame-gallery {
+            scrollbar-width: none;
+        }
+
+        /* 保持所有内容可见，没有任何裁剪 */
+        .camera-shell, .video-config, .frame-gallery {
+            overflow: visible;
+        }
+
+        /* 适应极小高度时进一步压缩（但依然完整显示） */
+        @media (max-height: 900px) {
+            .gas-value, .env-number { font-size: 20px !important; }
+            .drone-btn { min-height: 42px !important; font-size: 12px !important; padding: 6px 4px !important; }
+            .term-line { padding: 4px 8px !important; }
+            .term-value { font-size: 12px !important; }
+            .command-entry { padding: 4px 8px !important; }
+            .camera-feed { min-height: 200px !important; }
+            .frame-card img { height: 56px !important; }
+            .hero-text h1 { font-size: 20px !important; }
+            .logo { width: 40px !important; height: 40px !important; font-size: 20px !important; }
+            .page { padding: 60px 14px 8px !important; }
+        }
+
+        @media (max-height: 800px) {
+            .gas-value, .env-number { font-size: 18px !important; }
+            .drone-btn { min-height: 38px !important; }
+            .term-value { font-size: 11px !important; }
+            .command-feed { gap: 4px; }
+            .status-chip { padding: 4px 6px; }
+            .emergency-btn { min-height: 48px; font-size: 20px; }
+        }
     </style>
 </head>
 <body>
@@ -893,12 +1110,7 @@
                                 <div class="feed-footer">隧道内壁 · 巡检通道</div>
                             </div>
                             <div class="camera-side">
-                                <div class="detection-point">
-                                    <i class="fas fa-map-pin"></i>
-                                    <h3>检测点</h3>
-                                    <p>当前区域：锚段 7B</p>
-                                    <p>识别点位：P12</p>
-                                </div>
+                                <!-- 检测点板块已删除 -->
                                 <div class="video-config">
                                     <h3>视频流截取设置</h3>
                                     <div class="video-grid">
