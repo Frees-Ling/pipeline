@@ -330,7 +330,7 @@ mqtt_client = mqtt.Client(
     callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     client_id="drone-web-bridge",
     protocol=mqtt.MQTTv311,
-    transport=MQTT_TRANSPORT,
+    transport=MQTT_TRANSPORT,  # type: ignore
 )
 mqtt_client.on_connect = on_mqtt_connect
 mqtt_client.on_disconnect = on_mqtt_disconnect
