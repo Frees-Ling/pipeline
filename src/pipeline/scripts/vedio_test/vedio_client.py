@@ -54,11 +54,9 @@ def video():
                     mimetype='multipart/x-mixed-replace; boundary=frame')
 
 if __name__ == "__main__":
-    # 启动WebSocket接收
     t = threading.Thread(target=ws_thread)
     t.daemon = True
     t.start()
 
-    # 启动Flask
     print("打开浏览器：http://本机IP:5000")
     app.run(host="0.0.0.0", port=5050, threaded=True)
