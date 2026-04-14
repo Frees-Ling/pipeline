@@ -13,7 +13,7 @@ lock = threading.Lock()
 async def receive_ws():
     global latest_frame
 
-    uri = "ws://10.168.1.213:8765" 
+    uri = "ws://127.0.0.1:8765" 
 
     async with websockets.connect(uri) as websocket:
         print("已连接开发板")
@@ -58,5 +58,5 @@ if __name__ == "__main__":
     t.daemon = True
     t.start()
 
-    print("打开浏览器：http://本机IP:5000")
+    print("打开浏览器：http://本机IP:5050")
     app.run(host="0.0.0.0", port=5050, threaded=True)
