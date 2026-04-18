@@ -185,7 +185,7 @@ class MainControl(SafeControl):
 
         raise Exception("定位超时")
 
-    async def takeoff(self, height=1.0):
+    async def takeoff(self, height=1.1):
         self.log.info(f"起飞目标: {height}m")
 
         async for position in self.drone.telemetry.position_velocity_ned():
@@ -325,21 +325,12 @@ class MainControl(SafeControl):
         
 
 async def main():
-    control = MainControl(port="/dev/ttyS0", baudrate="115200")
-    
-    current_yaw = control.get_yaw()
-
+    control = MainControl(port="/dev/cu.usbserial-110", baudrate="115200")
     try:
         await control.safe_run(control.connect(), "连接")
         await control.safe_run(control.limit_velocity(), "参数读取")
         await control.safe_run(control.arm(), "解锁")
-        await control.safe_run(control.takeoff(1.2), "起飞")
-        await control.safe_run(control.hover(second=1),"悬停")
-        await control.safe_run(control.forword(6.4), "前进")
-        await control.safe_run(control.hover(second=1),"悬停")
-        await control.safe_run(control.turn_to_yaw(target_yew=current_yaw+180))
-        await control.safe_run(control.hover(second=1),"悬停")
-        await control.safe_run(control.forword(6.4), "前进")
+        await control.safe_run(control.takeoff(1.1), "起飞")
         await control.safe_run(control.hover(second=1),"悬停")
         await control.safe_run(control.land(), "降落")
         await control.safe_run(control.disarm(), "上锁")
